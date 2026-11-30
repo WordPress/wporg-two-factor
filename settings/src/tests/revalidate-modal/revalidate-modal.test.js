@@ -1,32 +1,25 @@
-/* global jest, describe, beforeEach, afterEach, it, expect */
-
 /**
  * External dependencies
  */
 import { render, act } from '@testing-library/react';
 
 /**
- * WordPress dependencies
- */
-import { useContext } from '@wordpress/element';
-
-/**
  * Local dependencies
  */
 import RevalidateModal from '../../components/revalidate-modal';
+import { mockGlobalContext } from '../mock-global-context';
 
-jest.mock( '@wordpress/element', () => ( {
-	...jest.requireActual( '@wordpress/element' ),
-	useContext: jest.fn(),
-} ) );
+vi.mock( '@wordpress/element', async () => {
+	const actual = await vi.importActual( '@wordpress/element' );
 
-jest.mock( '../../script', () => ( {
-	GlobalContext: {},
-} ) );
+	return { ...actual, useContext: vi.fn( actual.useContext ) };
+} );
+
+vi.mock( '../../script', () => ( { GlobalContext: {} } ) );
 
 const createMockContext = ( save ) => ( {
-	navigateToScreen: jest.fn(),
-	setGlobalNotice: jest.fn(),
+	navigateToScreen: vi.fn(),
+	setGlobalNotice: vi.fn(),
 	user: {
 		userRecord: {
 			record: {
@@ -36,7 +29,7 @@ const createMockContext = ( save ) => ( {
 					revalidate_url: 'about:blank',
 				},
 			},
-			edit: jest.fn(),
+			edit: vi.fn(),
 			save,
 		},
 	},
@@ -52,18 +45,18 @@ const sendRevalidationComplete = async () => {
 
 describe( 'RevalidateModal', () => {
 	afterEach( () => {
-		jest.clearAllMocks();
+		vi.clearAllMocks();
 	} );
 
 	describe( 'when refreshing the user record fails', () => {
 		let context;
 
 		beforeEach( () => {
-			jest.spyOn( console, 'error' ).mockImplementation( () => {} );
+			vi.spyOn( console, 'error' ).mockImplementation( () => {} );
 			context = createMockContext(
-				jest.fn().mockRejectedValue( new Error( 'Network error' ) )
+				vi.fn().mockRejectedValue( new Error( 'Network error' ) )
 			);
-			useContext.mockReturnValue( context );
+			mockGlobalContext( context );
 		} );
 
 		it( 'should show the error in the global notice after the modal closes', async () => {
@@ -96,8 +89,8 @@ describe( 'RevalidateModal', () => {
 		let context;
 
 		beforeEach( () => {
-			context = createMockContext( jest.fn().mockResolvedValue( true ) );
-			useContext.mockReturnValue( context );
+			context = createMockContext( vi.fn().mockResolvedValue( true ) );
+			mockGlobalContext( context );
 		} );
 
 		it( 'should not show an error notice', async () => {
