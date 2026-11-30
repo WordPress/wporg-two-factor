@@ -77,7 +77,7 @@ PHPCS is not run in CI and the existing files have hundreds of violations. Lint 
 
 ## Gotchas
 
-- **JS tests run on Vitest, not Jest.** `wp-scripts test-unit-js` picks up `vitest.config.mjs`. Use `vi.mock()` / `vi.fn()`; `jest` is undefined. `describe`, `it`, `expect` and `vi` are globals, and importing them fails lint with `no-redeclare`.
+- **JS tests run on Vitest, not Jest.** `wp-scripts test-unit-js` picks up `vitest.config.mjs`. Use `vi.mock()` / `vi.fn()`; `jest` is undefined. `describe`, `it`, `expect` and `vi` are globals, so there's no need to import them.
 - **Mocking the app context:** mock `@wordpress/element` with `useContext: vi.fn( actual.useContext )`, then call `mockGlobalContext()` from `settings/src/tests/mock-global-context.js`. WordPress components read their own contexts through the same `useContext`, so a blanket mock breaks them.
 - **JSX lives in `.js` files.** The Vitest config handles that; don't rename files to `.jsx`.
 - **w.org functions are mocked.** `is_special_user()` comes from `.wp-env/mu-plugins/mu-plugin.php` in the dev site (`admin` is a special user and super admin) and from `tests/bootstrap.php` in PHPUnit, where tests set `$GLOBALS['mock_is_special_user']`.
