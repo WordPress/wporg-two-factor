@@ -50,13 +50,18 @@ describe( 'RevalidateModal', () => {
 
 	describe( 'when refreshing the user record fails', () => {
 		let context;
+		let consoleError;
 
 		beforeEach( () => {
-			vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+			consoleError = vi.spyOn( console, 'error' ).mockImplementation( () => {} );
 			context = createMockContext(
 				vi.fn().mockRejectedValue( new Error( 'Network error' ) )
 			);
 			mockGlobalContext( context );
+		} );
+
+		afterEach( () => {
+			consoleError.mockRestore();
 		} );
 
 		it( 'should show the error in the global notice after the modal closes', async () => {
