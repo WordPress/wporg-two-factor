@@ -13,7 +13,8 @@ export default function RevalidateModal() {
 
 	const goBack = useCallback(
 		( event ) => {
-			event.preventDefault();
+			// The modal passes no event when the area outside it is clicked.
+			event?.preventDefault();
 			navigateToScreen( 'home' );
 		},
 		[ navigateToScreen ]
@@ -24,9 +25,6 @@ export default function RevalidateModal() {
 			title="Two-Factor Authentication"
 			onRequestClose={ goBack }
 			className="wporg-2fa__revalidate-modal"
-			// Temporary workaround until https://github.com/WordPress/gutenberg/issues/40912 is fixed.
-			// Without this the modal immediately closes in Firefox, see https://github.com/WordPress/wporg-two-factor/issues/180
-			shouldCloseOnClickOutside={ false }
 		>
 			<p>To update your two-factor options, you must first revalidate your session.</p>
 
