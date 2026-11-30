@@ -3,7 +3,7 @@
  */
 import apiFetch from '@wordpress/api-fetch';
 import { Button, Flex, Modal, Notice, Spinner } from '@wordpress/components';
-import { Icon, cancelCircleFilled } from '@wordpress/icons';
+import { Icon, close } from '@wordpress/icons';
 import { RawHTML, useCallback, useContext, useEffect, useRef, useState } from '@wordpress/element';
 
 /**
@@ -166,7 +166,7 @@ function Setup( { setSuccess } ) {
  * @param props.qrCodeUrl
  */
 function SetupMethodQRCode( { setSetupMethod, qrCodeUrl } ) {
-	const handleClick = useCallback( () => setSetupMethod( 'manual' ) );
+	const handleClick = useCallback( () => setSetupMethod( 'manual' ), [ setSetupMethod ] );
 
 	return (
 		<div className="wporg-2fa__totp_setup-method-container">
@@ -199,9 +199,10 @@ function SetupMethodQRCode( { setSetupMethod, qrCodeUrl } ) {
  * @param props.secretKey
  */
 function SetupMethodManual( { setSetupMethod, secretKey } ) {
-	const readableSecretKey = secretKey.match( /.{1,4}/g ).join( ' ' );
+	const groups = ( secretKey || '' ).match( /.{1,4}/g );
+	const readableSecretKey = groups ? groups.join( ' ' ) : '';
 
-	const handleClick = useCallback( () => setSetupMethod( 'qr-code' ) );
+	const handleClick = useCallback( () => setSetupMethod( 'qr-code' ), [ setSetupMethod ] );
 
 	return (
 		<div className="wporg-2fa__manual">
@@ -272,11 +273,11 @@ function SetupForm( {
 		if ( error && inputs.some( ( input, index ) => input !== prevInputs[ index ] ) ) {
 			setError( '' );
 		}
-	}, [ error, inputs, inputsRef ] );
+	}, [ error, inputs, setError ] );
 
 	const handleClearClick = useCallback( () => {
 		setInputs( Array( 6 ).fill( '' ) );
-	}, [] );
+	}, [ setInputs ] );
 
 	const canSubmit = qrCodeUrl && secretKey && inputs.every( ( input ) => !! input );
 
@@ -284,7 +285,7 @@ function SetupForm( {
 		<div className="wporg-2fa__setup-form-container">
 			{ error && (
 				<Notice status="error" isDismissible={ false } className="is-shown">
-					<Icon icon={ cancelCircleFilled } /> { error }
+					<Icon icon={ close } /> { error }
 				</Notice>
 			) }
 
@@ -405,7 +406,7 @@ function Manage() {
 
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
-					<Icon icon={ cancelCircleFilled } />
+					<Icon icon={ close } />
 					{ error }
 				</Notice>
 			) }

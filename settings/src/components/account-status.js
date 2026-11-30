@@ -3,7 +3,7 @@
  */
 import { Card, CardBody } from '@wordpress/components';
 import { useContext } from '@wordpress/element';
-import { Icon, cancelCircleFilled, check, chevronRight, warning } from '@wordpress/icons';
+import { Icon, close, check, chevronRight, info, caution } from '@wordpress/icons';
 
 /**
  * Internal dependencies
@@ -30,6 +30,7 @@ export default function AccountStatus() {
 			totpEnabled,
 			backupCodesEnabled,
 			webAuthnEnabled,
+			applicationPasswords,
 		},
 	} = useContext( GlobalContext );
 	const emailStatus = pendingEmail ? 'pending' : 'ok';
@@ -111,6 +112,17 @@ export default function AccountStatus() {
 			) : (
 				''
 			) }
+
+			{ applicationPasswords.length > 0 && (
+				<SettingStatusCard
+					screen="application-passwords"
+					status="enabled"
+					headerText="Application passwords"
+					bodyText={ `You have ${ applicationPasswords.length } application password${
+						applicationPasswords.length !== 1 ? 's' : ''
+					}.` }
+				/>
+			) }
 		</div>
 	);
 }
@@ -185,14 +197,17 @@ function StatusIcon( { status } ) {
 			break;
 
 		case 'pending':
-			icon = warning;
+			icon = caution;
 			break;
 
 		case 'info':
+			icon = info;
+			break;
+
 		case 'error':
 		case 'disabled':
 		default:
-			icon = cancelCircleFilled;
+			icon = close;
 	}
 
 	return <Icon icon={ icon } size={ 24 } className={ 'wporg-2fa__status-icon is-' + status } />;

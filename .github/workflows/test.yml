@@ -13,29 +13,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 26
+          cache: 'npm'
 
       - name: Setup PHP and Composer
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '7.4'
+          php-version: '8.4'
           tools: composer:v2
 
       - name: Install NPM dependencies
-        run: yarn
+        run: npm install
 
       - name: Start the Docker testing environment
-        run: yarn wp-env start --xdebug=coverage
-
-      - name: Setup environment tools
-        run: yarn setup:tools
+        run: npx wp-env start --xdebug=coverage
 
       - name: Test PHP
-        run: yarn test
+        run: npm test
 
       - name: Test JS
-        run: yarn test:js
+        run: npm run test:js

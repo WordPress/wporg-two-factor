@@ -13,18 +13,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
 
     - name: Install NodeJS
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@v4
       with:
-        cache: 'yarn'
+        node-version: 26
+        cache: 'npm'
 
     - name: Install NPM dependencies
-      run: |
-        yarn
+      run: npm install
 
     - name: Lint JavaScript
-      run: |
-        yarn workspaces run lint:js
-
+      run: npm run lint:js

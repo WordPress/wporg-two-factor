@@ -2,9 +2,9 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { useContext, useCallback, useEffect, useState } from '@wordpress/element';
+import { useContext, useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { Button, ButtonGroup, CheckboxControl, Flex, Notice, Spinner } from '@wordpress/components';
-import { Icon, warning, cancelCircleFilled } from '@wordpress/icons';
+import { Icon, caution, close } from '@wordpress/icons';
 
 /**
  * Internal dependencies
@@ -32,7 +32,7 @@ export default function BackupCodes( { onSuccess = () => {} } ) {
 	if ( ! hasPrimaryProvider ) {
 		return (
 			<Notice status="error" isDismissible={ false }>
-				<Icon icon={ cancelCircleFilled } />
+				<Icon icon={ close } />
 				Please
 				<ScreenLink screen="home" anchorText="enable a Two-Factor security key or app" />
 				before enabling backup codes.
@@ -64,6 +64,8 @@ function Setup( { setGenerating, onSuccess } ) {
 	} = useContext( GlobalContext );
 	const [ backupCodes, setBackupCodes ] = useState( [] );
 	const [ hasPrinted, setHasPrinted ] = useState( false );
+	const userRecordRef = useRef( userRecord );
+	userRecordRef.current = userRecord;
 
 	// Generate new backup codes and save them in usermeta.
 	useEffect( () => {
@@ -78,7 +80,7 @@ function Setup( { setGenerating, onSuccess } ) {
 					path: '/two-factor/1.0/generate-backup-codes',
 					method: 'POST',
 					data: {
-						user_id: userRecord.record.id,
+						user_id: userRecordRef.current.record.id,
 						enable_provider: true,
 					},
 				} );
@@ -89,14 +91,14 @@ function Setup( { setGenerating, onSuccess } ) {
 				// don't redirect to the Manage screen yet. This is mainly due to the side-effects of
 				// `two-factor/#507`, so it will need to be modified or maybe removed when that is fixed upstream.
 				setBackupCodesVerified( false );
-				await refreshRecord( userRecord );
+				await refreshRecord( userRecordRef.current );
 			} catch ( apiFetchError ) {
 				setError( apiFetchError );
 			}
 		};
 
 		generateCodes();
-	}, [] );
+	}, [ setBackupCodesVerified, setError ] );
 
 	// Finish the setup process.
 	const handleFinished = useCallback( async () => {
@@ -106,7 +108,7 @@ function Setup( { setGenerating, onSuccess } ) {
 		setGlobalNotice( 'Backup codes have been enabled.' );
 		setGenerating( false );
 		onSuccess();
-	} );
+	}, [ setBackupCodesVerified, setGlobalNotice, setGenerating, onSuccess ] );
 
 	return (
 		<>
@@ -116,7 +118,7 @@ function Setup( { setGenerating, onSuccess } ) {
 				<p>Please print the codes and keep them in a safe place.</p>
 
 				<Notice status="warning" isDismissible={ false }>
-					<Icon icon={ warning } className="wporg-2fa__print-codes-warning" />
+					<Icon icon={ caution } className="wporg-2fa__print-codes-warning" />
 					Without access to the one-time password app or a backup code, you will lose
 					access to your account. Once you navigate away from this page, you will not be
 					be able to view these codes again.
@@ -125,7 +127,7 @@ function Setup( { setGenerating, onSuccess } ) {
 
 			{ error ? (
 				<Notice status="error" isDismissible={ false }>
-					<Icon icon={ cancelCircleFilled } />
+					<Icon icon={ close } />
 					{ error.message }
 				</Notice>
 			) : (
@@ -163,6 +165,14 @@ function Setup( { setGenerating, onSuccess } ) {
  */
 function CodeList( { codes } ) {
 	const hasCodes = !! codes.length;
+	const backupCodesText = [
+		'Two-Factor backup codes for your WordPress.org account:',
+		'',
+		...codes.map( ( code, index ) => `${ index + 1 }. ${ code }` ),
+		'',
+		'Each code can only be used once.',
+		'These codes are the only way to recover your WordPress.org account if you lose access to your phone, authentication app, or other two-factor method.',
+	].join( '\n' );
 
 	return (
 		<>
@@ -185,9 +195,12 @@ function CodeList( { codes } ) {
 			</div>
 			{ hasCodes && (
 				<ButtonGroup>
-					<CopyToClipboardButton contents={ codes } />
+					<CopyToClipboardButton contents={ backupCodesText } />
 					<PrintButton />
-					<DownloadButton codes={ codes } />
+					<DownloadButton
+						contents={ backupCodesText }
+						fileName="wordpress-org-backup-codes.txt"
+					/>
 				</ButtonGroup>
 			) }
 		</>
@@ -225,7 +238,7 @@ function Manage( { setGenerating } ) {
 
 				{ backupCodesEnabled && backupCodesRemaining <= 5 && (
 					<Notice status="warning" isDismissible={ false }>
-						<Icon icon={ warning } />
+						<Icon icon={ caution } />
 						<div>
 							You only have <strong>{ backupCodesRemaining }</strong> backup codes
 							remaining. Please regenerate and save new ones before you run out. If
