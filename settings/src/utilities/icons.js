@@ -14,6 +14,8 @@ export const check = (
 		fill="none"
 		stroke="currentColor"
 		strokeWidth="1.5"
+		aria-hidden="true"
+		focusable="false"
 	>
 		<path d="M5 12.2L9.2 16.4L19 6.6" />
 	</svg>
