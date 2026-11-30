@@ -4,7 +4,7 @@
 import apiFetch from '@wordpress/api-fetch';
 import { useContext, useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { Button, ButtonGroup, CheckboxControl, Flex, Notice, Spinner } from '@wordpress/components';
-import { Icon, caution, close } from '@wordpress/icons';
+import { Icon, caution, closeSmall } from '@wordpress/icons';
 
 /**
  * Internal dependencies
@@ -32,7 +32,7 @@ export default function BackupCodes( { onSuccess = () => {} } ) {
 	if ( ! hasPrimaryProvider ) {
 		return (
 			<Notice status="error" isDismissible={ false }>
-				<Icon icon={ close } />
+				<Icon icon={ closeSmall } />
 				Please
 				<ScreenLink screen="home" anchorText="enable a Two-Factor security key or app" />
 				before enabling backup codes.
@@ -127,7 +127,7 @@ function Setup( { setGenerating, onSuccess } ) {
 
 			{ error ? (
 				<Notice status="error" isDismissible={ false }>
-					<Icon icon={ close } />
+					<Icon icon={ closeSmall } />
 					{ error.message }
 				</Notice>
 			) : (
