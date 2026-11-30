@@ -6,7 +6,7 @@ import { render } from '@testing-library/react';
 /**
  * WordPress dependencies
  */
-import { Icon, close, info } from '@wordpress/icons';
+import { Icon, closeSmall, info } from '@wordpress/icons';
 
 /**
  * Local dependencies
@@ -71,6 +71,6 @@ describe( 'AccountStatus', () => {
 		const icon = statusIcon( container, 'webauthn' );
 
 		expect( icon.classList.contains( 'is-disabled' ) ).toBe( true );
-		expect( icon.querySelector( 'path' ).getAttribute( 'd' ) ).toBe( iconPath( close ) );
+		expect( icon.querySelector( 'path' ).getAttribute( 'd' ) ).toBe( iconPath( closeSmall ) );
 	} );
 } );
