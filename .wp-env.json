@@ -1,11 +1,11 @@
 {
-	"core": "https://github.com/WordPress/WordPress/archive/refs/heads/master.zip",
+	"phpVersion": "8.4",
 	"multisite": true,
 	"plugins": [
-		"WordPress/gutenberg",
-		"bbpress/bbPress",
+		"https://downloads.wordpress.org/plugin/gutenberg.latest-stable.zip",
+		"https://downloads.wordpress.org/plugin/bbpress.latest-stable.zip",
 		"WordPress/two-factor",
-		"https://github.com/sjinks/wp-two-factor-provider-webauthn/releases/latest/download/two-factor-provider-webauthn.zip",
+		"https://downloads.wordpress.org/plugin/two-factor-provider-webauthn.latest-stable.zip",
 		"."
 	],
 	"mappings": {

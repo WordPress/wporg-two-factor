@@ -58,10 +58,7 @@ function preload_api_requests( array $preload_paths ) : void {
 
 	// The script may have already been printed. In that case, add the pre-loading inline now.
 	if ( wp_script_is( 'wp-api-fetch', 'done' ) ) {
-		printf(
-			'<script>%s</script>',
-			$preload_js
-		);
+		wp_print_inline_script_tag( $preload_js );
 	} else {
 		wp_enqueue_script( 'wp-api-fetch' );
 		wp_add_inline_script(
@@ -101,7 +98,7 @@ function register_rest_routes() : void {
 			'methods'  => WP_REST_Server::EDITABLE,
 			'callback' => __NAMESPACE__ . '\rest_update_provider_status',
 			'permission_callback' => function( $request ) {
-				return current_user_can( 'edit_user', (int) $request['user_id'] );
+				return Two_Factor_Core::rest_api_can_edit_user_and_update_two_factor_options( $request['user_id'] );
 			},
 			'args' => array(
 				'user_id' => array(
@@ -118,7 +115,7 @@ function register_rest_routes() : void {
 					'type'     => 'string',
 					'validate_callback' => function( $provider ) {
 						$valid_providers = Two_Factor_Core::get_providers();
-						return array_key_exists( $provider, $valid_providers );
+						return is_string( $provider ) && array_key_exists( $provider, $valid_providers );
 					},
 				),
 
@@ -252,7 +249,9 @@ function register_user_fields(): void {
 		'2fa_available_providers',
 		[
 			'get_callback' => function( $user ) {
-				return array_keys( Two_Factor_Core::get_available_providers_for_user( get_userdata( $user['id'] ) ) );
+				$providers = Two_Factor_Core::get_available_providers_for_user( get_userdata( $user['id'] ) );
+
+				return is_wp_error( $providers ) ? array() : array_keys( $providers );
 			},
 			'schema' => [
 				'type'    => 'array',
@@ -370,6 +369,11 @@ function register_user_fields(): void {
 
 				// Committers, supes, etc. It's likely these users will need a SVN password.
 				if ( function_exists( 'is_special_user' ) && is_special_user( $user->ID ) ) {
+					return true;
+				}
+
+				// If it's a proxied request, show the UI although the user may not need a password.
+				if ( defined( 'WPORG_PROXIED_REQUEST' ) && WPORG_PROXIED_REQUEST ) {
 					return true;
 				}
 
@@ -577,13 +581,6 @@ function redirect_wpadmin_profile() {
 		return;
 	}
 
-	$redirect_to = 'https://profiles.wordpress.org/' . wp_get_current_user()->user_nicename . '/';
-
-	// TODO: This is temporary, and only needed for a few days in July 2024.
-	if ( isset( $_GET['newuseremail'] ) ) {
-		$redirect_to .= 'profile/edit/group/3/?screen=email&newuseremail=' . $_GET['newuseremail'];
-	}
-
-	wp_safe_redirect( $redirect_to );
+	wp_safe_redirect( 'https://profiles.wordpress.org/' . wp_get_current_user()->user_nicename . '/' );
 	die();
 }

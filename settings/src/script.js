@@ -6,6 +6,7 @@ import {
 	createContext,
 	useCallback,
 	useEffect,
+	useRef,
 	useState,
 	createRoot,
 } from '@wordpress/element';
@@ -15,6 +16,7 @@ import { Spinner } from '@wordpress/components';
  * Internal dependencies
  */
 import { useUser } from './hooks/useUser';
+import { getScreenFromUrl } from './utilities/common';
 import GlobalNotice from './components/global-notice';
 import RevalidateModal from './components/revalidate-modal';
 import Settings from './components/settings';
@@ -62,9 +64,10 @@ function Main( { userId, isOnboarding } ) {
 	const [ error, setError ] = useState( '' );
 	const [ backupCodesVerified, setBackupCodesVerified ] = useState( true );
 
-	let currentUrl = new URL( document.location.href );
-	const initialScreen = currentUrl.searchParams.get( 'screen' );
-	const [ screen, setScreen ] = useState( initialScreen === null ? 'home' : initialScreen );
+	const currentUrl = useRef( new URL( document.location.href ) );
+	const [ screen, setScreen ] = useState( () =>
+		getScreenFromUrl( currentUrl.current, isOnboarding )
+	);
 
 	// The screens where a recent two factor challenge is required.
 	const twoFactorRequiredScreens = [
@@ -75,6 +78,12 @@ function Main( { userId, isOnboarding } ) {
 		'application-passwords',
 	];
 
+	// Trigger a re-render when the back/forward buttons are clicked.
+	const handlePopState = useCallback( () => {
+		currentUrl.current = new URL( document.location.href );
+		setScreen( getScreenFromUrl( currentUrl.current, isOnboarding ) );
+	}, [ isOnboarding ] );
+
 	// Listen for back/forward button clicks.
 	useEffect( () => {
 		window.addEventListener( 'popstate', handlePopState );
@@ -82,22 +91,18 @@ function Main( { userId, isOnboarding } ) {
 		return () => {
 			window.removeEventListener( 'popstate', handlePopState );
 		};
-	}, [] );
+	}, [ handlePopState ] );
 
 	useEffect( () => {
-		currentUrl.searchParams.set( 'screen', screen );
-		window.history.pushState( {}, '', currentUrl );
-	}, [ screen ] );
+		const currentScreen = currentUrl.current.searchParams.get( 'screen' );
 
-	// Trigger a re-render when the back/forward buttons are clicked.
-	const handlePopState = useCallback( () => {
-		currentUrl = new URL( document.location.href );
-		const newScreen = currentUrl.searchParams.get( 'screen' );
-
-		if ( newScreen ) {
-			setScreen( newScreen );
+		// Only update the URL if it is out of sync with the current screen,
+		// and avoid adding a new history entry to prevent duplicates.
+		if ( currentScreen !== screen ) {
+			currentUrl.current.searchParams.set( 'screen', screen );
+			window.history.replaceState( {}, '', currentUrl.current );
 		}
-	}, [] );
+	}, [ screen ] );
 
 	/**
 	 * Update the screen without refreshing the page.
@@ -118,15 +123,15 @@ function Main( { userId, isOnboarding } ) {
 				} );
 			}
 
-			currentUrl = new URL( document.location.href );
-			currentUrl.searchParams.set( 'screen', nextScreen );
-			window.history.pushState( {}, '', currentUrl );
+			currentUrl.current = new URL( document.location.href );
+			currentUrl.current.searchParams.set( 'screen', nextScreen );
+			window.history.pushState( {}, '', currentUrl.current );
 
 			setError( '' );
 			setGlobalNotice( '' );
 			setScreen( nextScreen );
 		},
-		[ hasEdits ]
+		[ hasEdits, edit, record ]
 	);
 
 	if ( ! hasResolved ) {
