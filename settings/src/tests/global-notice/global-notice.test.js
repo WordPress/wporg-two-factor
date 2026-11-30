@@ -1,5 +1,3 @@
-/* global describe, it, expect */
-
 /**
  * External dependencies
  */
@@ -28,5 +26,8 @@ describe( 'GlobalNotice', () => {
 		expect(
 			container.querySelector( '.wporg-2fa__global-notice.is-error' )?.textContent
 		).toContain( 'Failed.' );
+		expect(
+			container.querySelector( '.is-error .components-snackbar__icon svg' )
+		).not.toBeNull();
 	} );
 } );

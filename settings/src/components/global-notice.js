@@ -2,7 +2,7 @@
  * WordPress dependencies
  */
 import { Flex, Snackbar } from '@wordpress/components';
-import { cancelCircleFilled, check } from '@wordpress/icons';
+import { check, error } from '@wordpress/icons';
 
 // Success notices are strings; errors are passed as `{ message, isError: true }`.
 export default function GlobalNotice( { notice, setNotice } ) {
@@ -16,7 +16,7 @@ export default function GlobalNotice( { notice, setNotice } ) {
 		<Flex justify="flex-end">
 			<Snackbar
 				className={ 'wporg-2fa__global-notice' + ( isError ? ' is-error' : '' ) }
-				icon={ isError ? cancelCircleFilled : check }
+				icon={ isError ? error : check }
 				explicitDismiss
 				onRemove={ () => setNotice( '' ) }
 			>
