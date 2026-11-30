@@ -63,7 +63,7 @@ npm run test:js -- src/tests/password  # A single JS test file or directory
 
 ```sh
 npm run lint:js                          # ESLint + Prettier; warnings fail too (--max-warnings=0)
-npm run lint:js -w settings -- --fix    # Autofix JS formatting (the root script drops --fix)
+npm run lint:js -w settings -- --fix     # Autofix JS formatting (the root script drops --fix)
 composer run lint -- path/to/file.php    # PHPCS for the files you touched
 composer run format -- path/to/file.php  # PHPCBF; without a path it reformats every file
 ```
