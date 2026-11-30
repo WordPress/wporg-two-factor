@@ -54,9 +54,9 @@ npm run test:js -- src/tests/password  # A single JS test file or directory
 ### Lint
 
 ```sh
-npm run lint:js                        # ESLint; warnings fail too (--max-warnings=0)
-composer run lint -- path/to/file.php  # PHPCS for the files you touched
-composer run format                    # PHPCBF
+npm run lint:js                          # ESLint; warnings fail too (--max-warnings=0)
+composer run lint -- path/to/file.php    # PHPCS for the files you touched
+composer run format -- path/to/file.php  # PHPCBF; without a path it reformats every file
 ```
 
 PHPCS is not run in CI and the existing files have hundreds of violations. Lint the files you change and don't add new violations; don't reformat untouched code.
@@ -65,7 +65,7 @@ PHPCS is not run in CI and the existing files have hundreds of violations. Lint 
 
 - `lint.yml` (PRs and trunk): `npm run lint:js`.
 - `test.yml` (PRs and trunk): starts wp-env, then `npm test` and `npm run test:js`.
-- `build.yml` (trunk only): builds and force-pushes the result to the `build` branch, which is what gets deployed. Never commit `settings/build/`.
+- `build.yml` (trunk only): builds and force-pushes the result to the `build` branch. Never commit `settings/build/`.
 
 ## Conventions
 
