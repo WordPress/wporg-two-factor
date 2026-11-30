@@ -3,7 +3,7 @@
  */
 import { Button, Notice, Spinner, TextControl } from '@wordpress/components';
 import { useCallback, useContext, useState } from '@wordpress/element';
-import { Icon, close } from '@wordpress/icons';
+import { Icon, closeSmall } from '@wordpress/icons';
 
 /**
  * Internal dependencies
@@ -125,7 +125,7 @@ export default function RegisterKey( { onSuccess, onCancel } ) {
 
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
-					<Icon icon={ close } />
+					<Icon icon={ closeSmall } />
 					{ error }
 				</Notice>
 			) }

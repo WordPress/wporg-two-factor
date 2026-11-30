@@ -3,13 +3,12 @@
  */
 import { Card, CardBody } from '@wordpress/components';
 import { useContext } from '@wordpress/element';
-import { Icon, close, chevronRight, info, caution } from '@wordpress/icons';
+import { Icon, closeSmall, check, chevronRight, info, caution } from '@wordpress/icons';
 
 /**
  * Internal dependencies
  */
 import { GlobalContext } from '../script';
-import { check } from '../utilities/icons';
 import ScreenLink from './screen-link';
 
 /**
@@ -208,7 +207,7 @@ function StatusIcon( { status } ) {
 		case 'error':
 		case 'disabled':
 		default:
-			icon = close;
+			icon = closeSmall;
 	}
 
 	return <Icon icon={ icon } size={ 24 } className={ 'wporg-2fa__status-icon is-' + status } />;

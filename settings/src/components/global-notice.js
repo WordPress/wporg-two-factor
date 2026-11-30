@@ -2,11 +2,7 @@
  * WordPress dependencies
  */
 import { Flex, Snackbar } from '@wordpress/components';
-
-/**
- * Internal dependencies
- */
-import { check } from '../utilities/icons';
+import { check } from '@wordpress/icons';
 
 export default function GlobalNotice( { notice, setNotice } ) {
 	if ( ! notice ) {

@@ -13,14 +13,13 @@ import { generatePassword } from '@automattic/generate-password';
  */
 import { Button, Flex, Notice, TextControl } from '@wordpress/components';
 import { useCallback, useContext, useEffect, useState } from '@wordpress/element';
-import { Icon, close, seen, unseen } from '@wordpress/icons';
+import { Icon, closeSmall, check, seen, unseen } from '@wordpress/icons';
 import apiFetch from '@wordpress/api-fetch';
 
 /**
  * Internal dependencies
  */
 import { GlobalContext } from '../script';
-import { check } from '../utilities/icons';
 
 /**
  * Render the Password setting.
@@ -154,7 +153,7 @@ export default function Password() {
 
 			{ hasEdits && editedRecord.password && hasAttemptedSave && ! passwordStrong && (
 				<Notice status="error" isDismissible={ false }>
-					<Icon icon={ close } />
+					<Icon icon={ closeSmall } />
 					That password is too easy to compromise. Please make it longer and/or add random
 					numbers/symbols.
 				</Notice>
@@ -162,7 +161,7 @@ export default function Password() {
 
 			{ saveError && (
 				<Notice status="error" isDismissible={ false }>
-					<Icon icon={ close } />
+					<Icon icon={ closeSmall } />
 					{ saveError }
 				</Notice>
 			) }

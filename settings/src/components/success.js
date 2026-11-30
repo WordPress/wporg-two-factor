@@ -3,12 +3,7 @@
  */
 import { Flex } from '@wordpress/components';
 import { useState } from '@wordpress/element';
-import { Icon } from '@wordpress/icons';
-
-/**
- * Internal dependencies
- */
-import { check } from '../utilities/icons';
+import { Icon, check } from '@wordpress/icons';
 
 /**
  * Render the "Success" component.
