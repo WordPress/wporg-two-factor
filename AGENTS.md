@@ -62,12 +62,13 @@ npm run test:js -- src/tests/password  # A single JS test file or directory
 ### Lint
 
 ```sh
-npm run lint:js                          # ESLint; warnings fail too (--max-warnings=0)
+npm run lint:js                          # ESLint + Prettier; warnings fail too (--max-warnings=0)
+npm run lint:js -- --fix                 # Autofix JS formatting
 composer run lint -- path/to/file.php    # PHPCS for the files you touched
 composer run format -- path/to/file.php  # PHPCBF; without a path it reformats every file
 ```
 
-PHPCS is not run in CI and the existing files have hundreds of violations. Lint the files you change and don't add new violations; don't reformat untouched code.
+PHPCS and stylelint (`npm run lint:css -w settings`) are not run in CI and the existing files have hundreds of violations. Lint the files you change and don't add new violations; don't reformat untouched code.
 
 ## CI
 
@@ -88,10 +89,11 @@ PHPCS is not run in CI and the existing files have hundreds of violations. Lint 
 - **The checkout directory must be named `wporg-two-factor`.** wp-env mounts the plugin under the directory's name, while `npm test` and `after-start.sh` hardcode `wp-content/plugins/wporg-two-factor`. Under any other name (a git worktree, a renamed clone) `npm test` fails with `chdir ... no such file or directory` and `vendor/` is never installed. Nest the worktree instead, e.g. `../some-branch/wporg-two-factor`.
 - **Ports 8888 and 8889 are fixed.** To run a second checkout alongside, start it with `WP_ENV_PORT=8890 WP_ENV_TESTS_PORT=8891 npx wp-env start` and keep those variables set for `npm test`.
 - **The block is registered from `settings/build/`.** Without a build there is no settings UI, and `render.php` and `block.json` are copied by the build, so edits to them need a rebuild (or `npm run start --workspaces`) too.
+- **Don't run `npm run format -w settings`.** It wraps at Prettier's default 80 columns and rewrites most of `settings/`; the 100-column width lives only in `eslint.config.js`. Use `npm run lint:js -- --fix`.
 - **JS tests run on Vitest, not Jest.** `wp-scripts test-unit-js` picks up `vitest.config.mjs`. Use `vi.mock()` / `vi.fn()`; `jest` is undefined. `describe`, `it`, `expect` and `vi` are globals, so there's no need to import them.
 - **Mocking the app context:** mock `@wordpress/element` with `useContext: vi.fn( actual.useContext )`, then call `mockGlobalContext()` from `settings/src/tests/mock-global-context.js`. WordPress components read their own contexts through the same `useContext`, so a blanket mock breaks them.
 - **JSX lives in `.js` files.** The Vitest config handles that; don't rename files to `.jsx`.
 - **w.org functions are mocked.** `is_special_user()` comes from `.wp-env/mu-plugins/mu-plugin.php` in the dev site (`admin` is a special user and super admin) and from `tests/bootstrap.php` in PHPUnit, where tests set `$GLOBALS['mock_is_special_user']`.
 - **The dev site enables the `Two_Factor_Dummy` provider** for convenience. It is not available in PHPUnit or production.
 - **`vendor/` is installed by wp-env.** `after-start.sh` runs `composer install` inside the containers, which also creates `vendor/` on the host. `composer run` on the host needs PHP and that directory.
-- **Dependencies come from `.wp-env.json`:** `WordPress/two-factor`, `two-factor-provider-webauthn`, `bbpress`, `gutenberg`, `WordPress/wporg-mu-plugins#build`, and the themes `wporg-parent-2021#build` and `wporg-support-2024`. The settings UI renders on bbPress's user edit screen, so it needs the theme and bbPress active.
+- **The plugin does not run on its own.** `.wp-env.json` pulls in Two Factor, the WebAuthn provider, bbPress, `wporg-mu-plugins` and the `wporg-support-2024` theme. The settings UI renders on bbPress's user edit screen, so it needs bbPress and the theme active.
