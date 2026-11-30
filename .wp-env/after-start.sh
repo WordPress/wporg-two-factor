@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # wp-env mounts the plugin under the checkout's folder name, which differs in a git worktree.
-plugin_dir="wp-content/plugins/$(basename "$PWD")"
+plugin_dir="wp-content/plugins/$(basename "$(pwd -P)")"
 
 # Install Composer dependencies for both CLI and test environments.
 wp-env run cli --env-cwd="$plugin_dir" composer install
