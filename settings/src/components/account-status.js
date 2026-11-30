@@ -3,12 +3,13 @@
  */
 import { Card, CardBody } from '@wordpress/components';
 import { useContext } from '@wordpress/element';
-import { Icon, close, check, chevronRight, info, caution } from '@wordpress/icons';
+import { Icon, close, chevronRight, info, caution } from '@wordpress/icons';
 
 /**
  * Internal dependencies
  */
 import { GlobalContext } from '../script';
+import { check } from '../utilities/icons';
 import ScreenLink from './screen-link';
 
 /**
