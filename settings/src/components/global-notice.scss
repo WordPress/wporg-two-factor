@@ -13,14 +13,17 @@
 
 	.components-snackbar__content {
 		position: relative;
+		align-items: center;
 	}
 
 	.components-snackbar .components-snackbar__icon,
 	.components-snackbar__icon {
 		position: absolute;
+		display: flex;
 		width: 30px;
-		top: -6px !important;
+		top: 50% !important;
 		left: -12px !important;
+		transform: translateY(-50%);
 		/* todo for some reason this is getting overridden without !important by the core styles, even though the selector is more specific,
 		    and it's inline while the core styles are in a file */
 
