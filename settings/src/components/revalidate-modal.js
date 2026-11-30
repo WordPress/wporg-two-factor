@@ -13,7 +13,8 @@ export default function RevalidateModal() {
 
 	const goBack = useCallback(
 		( event ) => {
-			event.preventDefault();
+			// The modal passes no event when the area outside it is clicked.
+			event?.preventDefault();
 			navigateToScreen( 'home' );
 		},
 		[ navigateToScreen ]

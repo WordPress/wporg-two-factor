@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { render, act } from '@testing-library/react';
+import { render, act, fireEvent, waitFor } from '@testing-library/react';
 
 /**
  * Local dependencies
@@ -104,6 +104,26 @@ describe( 'RevalidateModal', () => {
 			await sendRevalidationComplete();
 
 			expect( context.setGlobalNotice ).not.toHaveBeenCalled();
+		} );
+	} );
+
+	describe( 'when the area outside the modal is clicked', () => {
+		it( 'should go back to the overview', async () => {
+			const context = createMockContext( vi.fn() );
+			mockGlobalContext( context );
+			render( <RevalidateModal /> );
+
+			// The modal reports an outside click without an event, unlike Escape and the close button.
+			const overlay = document.querySelector( '.components-modal__screen-overlay' );
+			const press = { bubbles: true, button: 0 };
+
+			// jsdom has no PointerEvent, and the modal only closes on the primary button.
+			fireEvent( overlay, new window.MouseEvent( 'pointerdown', press ) );
+			fireEvent( overlay, new window.MouseEvent( 'pointerup', press ) );
+
+			await waitFor( () =>
+				expect( context.navigateToScreen ).toHaveBeenCalledWith( 'home' )
+			);
 		} );
 	} );
 } );
