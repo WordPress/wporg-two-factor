@@ -8,6 +8,7 @@ WordPress.org-specific customizations for the Two Factor plugin
 1. `npm run build --workspaces`
 1. `npx wp-env start`
 1. Visit `https://localhost:8888/users/admin/edit/account/` to view the custom settings UI.
+1. Visit `http://localhost:8888/users/<login>/profile/security/` as a user without a two-factor method to view the onboarding flow.
 1. If you want to make JS changes, run `npm run start --workspaces`.
 
 ## Testing

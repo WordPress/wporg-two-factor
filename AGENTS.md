@@ -50,6 +50,8 @@ npx wp-env start                 # Dev: http://localhost:8888, tests: http://loc
 
 Settings UI: `http://localhost:8888/users/admin/edit/account/` (log in as `admin` / `password`).
 
+Onboarding: `http://localhost:8888/users/<login>/profile/security/`, for a user who has no two-factor method yet. Others are redirected away, as in production.
+
 ### Tests
 
 ```sh
@@ -86,7 +88,6 @@ PHPCS and stylelint (`npm run lint:css -w settings`) are not run in CI and the e
 
 ## Gotchas
 
-- **The checkout directory must be named `wporg-two-factor`.** wp-env mounts the plugin under the directory's name, while `npm test` and `after-start.sh` hardcode `wp-content/plugins/wporg-two-factor`. Under any other name (a git worktree, a renamed clone) `npm test` fails with `chdir ... no such file or directory` and `vendor/` is never installed. Nest the worktree instead, e.g. `../some-branch/wporg-two-factor`.
 - **Ports 8888 and 8889 are fixed.** To run a second checkout alongside, start it with `WP_ENV_PORT=8890 WP_ENV_TESTS_PORT=8891 npx wp-env start` and keep those variables set for `npm test`.
 - **The block is registered from `settings/build/`.** Without a build there is no settings UI, and `render.php` and `block.json` are copied by the build, so edits to them need a rebuild (or `npm run start --workspaces`) too.
 - **Don't run `npm run format -w settings`.** It wraps at Prettier's default 80 columns and rewrites most of `settings/`; the 100-column width lives only in `eslint.config.js`. Use `npm run lint:js -w settings -- --fix`.
@@ -94,6 +95,8 @@ PHPCS and stylelint (`npm run lint:css -w settings`) are not run in CI and the e
 - **Mocking the app context:** mock `@wordpress/element` with `useContext: vi.fn( actual.useContext )`, then call `mockGlobalContext()` from `settings/src/tests/mock-global-context.js`. WordPress components read their own contexts through the same `useContext`, so a blanket mock breaks them.
 - **JSX lives in `.js` files.** The Vitest config handles that; don't rename files to `.jsx`.
 - **w.org functions are mocked.** `is_special_user()` comes from `.wp-env/mu-plugins/mu-plugin.php` in the dev site (`admin` is a special user and super admin) and from `tests/bootstrap.php` in PHPUnit, where tests set `$GLOBALS['mock_is_special_user']`.
-- **The dev site enables the `Two_Factor_Dummy` provider** for convenience. It is not available in PHPUnit or production.
+- **The dev site enables the `Two_Factor_Dummy` provider** for convenience: turn it on for a user with `Two_Factor_Core::enable_provider_for_user()`, then pick "Use Dummy Method" at the login prompt. It is not available in PHPUnit or production.
+- **The dev site stands in for w.org in `.wp-env/mu-plugins/mu-plugin.php`:** encryption keys for the TOTP secret, an http origin for security keys, and the onboarding route, whose template lives in the profiles theme. The keys, the origin and the dummy provider are skipped in PHPUnit.
+- **Run `npm install` before `wp-env start`.** The Two Factor checkout is unbuilt, so `.wp-env.json` maps the QR code script the authenticator screen needs from `node_modules/qrcode-generator`.
 - **`vendor/` is installed by wp-env.** `after-start.sh` runs `composer install` inside the containers, which also creates `vendor/` on the host. `composer run` on the host needs PHP and that directory.
 - **The plugin does not run on its own.** `.wp-env.json` pulls in Two Factor, the WebAuthn provider, bbPress, `wporg-mu-plugins` and the `wporg-support-2024` theme. The settings UI renders on bbPress's user edit screen, so it needs bbPress and the theme active.
