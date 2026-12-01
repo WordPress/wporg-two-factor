@@ -82,6 +82,7 @@ function Setup( { setSuccess } ) {
 
 	const [ autoSubmitResult, setAutoSubmitResult ] = useState( null );
 	const autoSubmittedCode = useRef( '' );
+	const submittedWhileWaiting = useRef( false );
 	const code = inputs.join( '' );
 
 	// Try to enable TOTP with the given code, and return the error message if that fails.
@@ -121,9 +122,16 @@ function Setup( { setSuccess } ) {
 		}
 
 		autoSubmittedCode.current = code;
+		submittedWhileWaiting.current = false;
 
 		enable( code ).then( ( message ) => {
-			if ( message ) {
+			if ( ! message ) {
+				return;
+			}
+
+			if ( submittedWhileWaiting.current ) {
+				setError( message );
+			} else {
 				setAutoSubmitResult( { code, message } );
 			}
 		} );
@@ -134,7 +142,9 @@ function Setup( { setSuccess } ) {
 		async ( event ) => {
 			event.preventDefault();
 
+			// The pending request's error is shown when it resolves.
 			if ( statusWaiting ) {
+				submittedWhileWaiting.current = true;
 				return;
 			}
 

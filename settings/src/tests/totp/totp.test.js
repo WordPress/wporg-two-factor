@@ -101,4 +101,20 @@ describe( 'TOTP setup', () => {
 		expect( getAllByText( 'Invalid code' ).length ).toBeGreaterThanOrEqual( 1 );
 		expect( totpCalls() ).toHaveLength( 1 );
 	} );
+
+	it( 'should show the error of a failed automatic submission when the button was clicked during it', async () => {
+		let rejectTotp;
+		const { container, getByText } = await renderSetup(
+			() => new Promise( ( resolve, reject ) => ( rejectTotp = reject ) )
+		);
+
+		enterCode( container, '123456' );
+
+		await waitFor( () => expect( getByText( 'Verifying' ) ).not.toBeNull() );
+		await act( async () => fireEvent.click( getByText( 'Verifying' ) ) );
+		await act( async () => rejectTotp( { message: 'Invalid code' } ) );
+
+		expect( container.textContent ).toContain( 'Invalid code' );
+		expect( totpCalls() ).toHaveLength( 1 );
+	} );
 } );
