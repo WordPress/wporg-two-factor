@@ -27,6 +27,7 @@ import { GlobalContext } from '../script';
 export default function Password() {
 	const {
 		setGlobalNotice,
+		navigateToScreen,
 		user: {
 			userRecord: { hasEdits, editedRecord, record, edit, save },
 			isSaving,
@@ -35,6 +36,7 @@ export default function Password() {
 	const [ inputType, setInputType ] = useState( 'password' );
 	const [ hasAttemptedSave, setHasAttemptedSave ] = useState( false );
 	const [ saveError, setSaveError ] = useState( false );
+	const [ hasSaved, setHasSaved ] = useState( false );
 	let passwordStrong = true; // Saved passwords have already passed the test.
 
 	if ( hasEdits ) {
@@ -85,9 +87,9 @@ export default function Password() {
 			} );
 			apiFetch.nonceMiddleware.nonce = await response.text();
 
-			setGlobalNotice( 'New password saved.' );
+			setHasSaved( true );
 		},
-		[ passwordStrong, isSaving, save, setGlobalNotice ]
+		[ passwordStrong, isSaving, save ]
 	);
 
 	const handlePasswordChange = useCallback(
@@ -102,6 +104,25 @@ export default function Password() {
 		() => setInputType( inputType === 'password' ? 'text' : 'password' ),
 		[ inputType ]
 	);
+
+	const handleDone = useCallback( () => navigateToScreen( 'home' ), [ navigateToScreen ] );
+
+	if ( hasSaved ) {
+		return (
+			<>
+				<Notice status="success" isDismissible={ false }>
+					<Icon icon={ check } />
+					Password changed.
+				</Notice>
+
+				<p className="wporg-2fa__submit-actions">
+					<Button variant="primary" onClick={ handleDone }>
+						Done
+					</Button>
+				</p>
+			</>
+		);
+	}
 
 	return (
 		<form onSubmit={ handleFormSubmit }>

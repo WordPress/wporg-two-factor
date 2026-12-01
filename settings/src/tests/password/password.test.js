@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, act } from '@testing-library/react';
 
 /**
  * WordPress dependencies
@@ -46,6 +46,7 @@ const mockContext = {
 		isSaving: false,
 	},
 	setGlobalNotice: vi.fn(),
+	navigateToScreen: vi.fn(),
 };
 
 describe( 'Password', () => {
@@ -61,6 +62,7 @@ describe( 'Password', () => {
 		mockContext.user.userRecord.edit.mockReset();
 		mockContext.user.userRecord.save.mockReset();
 		mockContext.setGlobalNotice.mockReset();
+		mockContext.navigateToScreen.mockReset();
 	} );
 
 	describe( 'Messaging', () => {
@@ -173,6 +175,35 @@ describe( 'Password', () => {
 		fireEvent.click( saveButton );
 
 		expect( mockContext.user.userRecord.save ).toHaveBeenCalled();
+	} );
+
+	it( 'should confirm the change and return to the main screen after saving', async () => {
+		mockContext.user.userRecord.editedRecord.password = '@#4asdf34asdfasdf';
+		mockContext.user.userRecord.hasEdits = true;
+
+		mockGlobalContext( mockContext );
+		mockPasswordEstimator( 4 );
+
+		const { getByLabelText, getAllByText, getByText, queryByLabelText } = render(
+			<Password />,
+			{
+				wrapper: ( { children } ) => (
+					<GlobalContext.Provider value={ mockContext }>
+						{ children }
+					</GlobalContext.Provider>
+				),
+			}
+		);
+
+		await act( async () => fireEvent.submit( getByLabelText( 'New Password' ) ) );
+
+		// We may have this message multiple times, because of 'speak'.
+		expect( getAllByText( 'Password changed.' ).length ).toBeGreaterThanOrEqual( 1 );
+		expect( queryByLabelText( 'New Password' ) ).toBeNull();
+
+		fireEvent.click( getByText( 'Done' ) );
+
+		expect( mockContext.navigateToScreen ).toHaveBeenCalledWith( 'home' );
 	} );
 
 	it( 'should submit form on enter', () => {
