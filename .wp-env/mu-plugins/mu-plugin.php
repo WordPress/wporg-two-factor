@@ -16,14 +16,41 @@ if ( ! function_exists( 'is_special_user' ) ) {
 
 require_once __DIR__ . '/pub/mu-plugins/loader.php';
 
-// Enable dummy provider for convenience when running locally.
-add_filter( 'two_factor_providers', function( $providers ) {
-	if ( ! defined( 'WP_TESTS_DOMAIN' ) ) {
+// Dev site only. wp-env defines WP_TESTS_DOMAIN there too, so look for the PHPUnit bootstrap instead.
+if ( ! function_exists( 'tests_add_filter' ) ) {
+	// Enable dummy provider for convenience when running locally.
+	add_filter( 'two_factor_providers', function( $providers ) {
 		$providers['Two_Factor_Dummy'] = TWO_FACTOR_DIR . 'providers/class-two-factor-dummy.php';
-	}
 
-	return $providers;
-}, 100 ); // Must run _after_ wporg-two-factor.
+		return $providers;
+	}, 100 ); // Must run _after_ wporg-two-factor.
+
+	// The WebAuthn plugin expects https, which wp-env doesn't serve.
+	add_filter( 'webauthn_app_id', function () {
+		return untrailingslashit( home_url() );
+	} );
+
+	if ( ! function_exists( 'wporg_encryption_keys' ) ) {
+		/**
+		 * Mimics the w.org encryption keys, without which the TOTP provider saves an empty secret.
+		 *
+		 * @return WordPressdotorg\MU_Plugins\Encryption\HiddenString[]
+		 */
+		function wporg_encryption_keys() {
+			static $keys = array();
+
+			if ( ! $keys ) {
+				$key  = new WordPressdotorg\MU_Plugins\Encryption\HiddenString( hash( 'sha256', 'wp-env', true ) );
+				$keys = array(
+					'default'    => $key,
+					'two-factor' => $key,
+				);
+			}
+
+			return $keys;
+		}
+	}
+}
 
 // Mimics `mu-plugins/main-network/site-support.php`.
 add_action( 'init', function() {
@@ -37,5 +64,24 @@ add_action( 'init', function() {
 		'index.php?' . bbp_get_user_rewrite_id() . '=$matches[1]&' . 'edit_account=1',
 		'top'
 	);
+
+	// e.g., https://profiles.wordpress.org/foo/profile/security/, the onboarding screen.
+	add_rewrite_rule(
+		bbp_get_user_slug() . '/([^/]+)/profile/security/?$',
+		'index.php?' . bbp_get_user_rewrite_id() . '=$matches[1]&edit_account=1',
+		'top'
+	);
 } );
+
+// The onboarding template lives in the profiles theme, so let the account screen render in its place.
+add_action( 'template_redirect', function () {
+	if ( ! function_exists( 'WordPressdotorg\Two_Factor\is_onboarding_page' ) || ! WordPressdotorg\Two_Factor\is_onboarding_page() ) {
+		return;
+	}
+
+	// Users who already have 2FA keep the redirect away from onboarding.
+	if ( ! Two_Factor_Core::is_user_using_two_factor( get_current_user_id() ) ) {
+		remove_action( 'template_redirect', 'WordPressdotorg\Two_Factor\onboarding_template_page' );
+	}
+}, 9 );
 

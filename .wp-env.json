@@ -12,7 +12,8 @@
 		"wp-content/themes/wporg-parent-2021": "WordPress/wporg-parent-2021#build",
 		"wp-content/themes/wporg-support-2024": "WordPress/wordpress.org/wordpress.org/public_html/wp-content/themes/pub/wporg-support-2024/",
 		"wp-content/mu-plugins": "./.wp-env/mu-plugins",
-		"wp-content/mu-plugins/pub": "WordPress/wporg-mu-plugins#build"
+		"wp-content/mu-plugins/pub": "WordPress/wporg-mu-plugins#build",
+		"wp-content/plugins/two-factor/includes/qrcode-generator": "./node_modules/qrcode-generator/dist"
 	},
 	"lifecycleScripts": {
 		"afterStart": "./.wp-env/after-start.sh"
