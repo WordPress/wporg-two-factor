@@ -80,15 +80,14 @@ function Setup( { setSuccess } ) {
 		fetchSetupData();
 	}, [ userId ] );
 
-	// Enable TOTP when button clicked.
-	const handleEnable = useCallback(
-		async ( event ) => {
-			event.preventDefault();
+	const [ autoSubmitResult, setAutoSubmitResult ] = useState( null );
+	const autoSubmittedCode = useRef( '' );
+	const code = inputs.join( '' );
 
-			const code = inputs.join( '' );
-
+	// Try to enable TOTP with the given code, and return the error message if that fails.
+	const enable = useCallback(
+		async ( codeToVerify ) => {
 			try {
-				setError( '' );
 				setStatusWaiting( true );
 
 				await apiFetch( {
@@ -97,20 +96,60 @@ function Setup( { setSuccess } ) {
 					data: {
 						user_id: userId,
 						key: secretKey,
-						code,
+						code: codeToVerify,
 						enable_provider: true,
 					},
 				} );
 
 				await refreshRecord( userRecord );
 				setSuccess( true );
-			} catch ( handleEnableError ) {
-				setError( handleEnableError.message );
+
+				return '';
+			} catch ( enableError ) {
+				return enableError.message;
 			} finally {
 				setStatusWaiting( false );
 			}
 		},
-		[ inputs, secretKey, userId, userRecord, setSuccess ]
+		[ secretKey, userId, userRecord, setSuccess ]
+	);
+
+	// Submit the code once all six digits are entered, but keep a failure quiet until the button is used.
+	useEffect( () => {
+		if ( ! secretKey || 6 !== code.length || code === autoSubmittedCode.current ) {
+			return;
+		}
+
+		autoSubmittedCode.current = code;
+
+		enable( code ).then( ( message ) => {
+			if ( message ) {
+				setAutoSubmitResult( { code, message } );
+			}
+		} );
+	}, [ code, secretKey, enable ] );
+
+	// Enable TOTP when button clicked.
+	const handleEnable = useCallback(
+		async ( event ) => {
+			event.preventDefault();
+
+			if ( statusWaiting ) {
+				return;
+			}
+
+			setError( '' );
+
+			// The code was already tried automatically, so show that result instead of sending it again.
+			if ( autoSubmitResult?.code === code ) {
+				setError( autoSubmitResult.message );
+				setAutoSubmitResult( null );
+				return;
+			}
+
+			setError( await enable( code ) );
+		},
+		[ statusWaiting, autoSubmitResult, code, enable ]
 	);
 
 	return (
