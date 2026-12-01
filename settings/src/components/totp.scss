@@ -103,4 +103,14 @@
 			width: 100%;
 		}
 	}
+
+	.wporg-2fa__setup-form-hint {
+		margin: 0;
+		font-size: 12px;
+		color: var(--wp--preset--color--charcoal-4, #656a71);
+
+		&:not(:empty) {
+			margin-top: 8px;
+		}
+	}
 }

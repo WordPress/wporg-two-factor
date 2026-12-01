@@ -64,6 +64,10 @@ function Setup( { setSuccess } ) {
 	const [ setupMethod, setSetupMethod ] = useState( 'qr-code' );
 	const [ inputs, setInputs ] = useState( Array( 6 ).fill( '' ) );
 	const [ statusWaiting, setStatusWaiting ] = useState( false );
+	const [ autoSubmitResult, setAutoSubmitResult ] = useState( null );
+	const autoSubmittedCode = useRef( '' );
+	const submittedWhileWaiting = useRef( false );
+	const code = inputs.join( '' );
 
 	// Fetch the data needed to setup TOTP.
 	useEffect( () => {
@@ -79,11 +83,6 @@ function Setup( { setSuccess } ) {
 
 		fetchSetupData();
 	}, [ userId ] );
-
-	const [ autoSubmitResult, setAutoSubmitResult ] = useState( null );
-	const autoSubmittedCode = useRef( '' );
-	const submittedWhileWaiting = useRef( false );
-	const code = inputs.join( '' );
 
 	// Try to enable TOTP with the given code, and return the error message if that fails.
 	const enable = useCallback(
@@ -117,7 +116,14 @@ function Setup( { setSuccess } ) {
 
 	// Submit the code once all six digits are entered, but keep a failure quiet until the button is used.
 	useEffect( () => {
-		if ( ! secretKey || 6 !== code.length || code === autoSubmittedCode.current ) {
+		if ( ! /^\d{6}$/.test( code ) ) {
+			// An edited code gets a fresh attempt, even when the same digits are entered again.
+			autoSubmittedCode.current = '';
+			setAutoSubmitResult( null );
+			return;
+		}
+
+		if ( ! secretKey || code === autoSubmittedCode.current ) {
 			return;
 		}
 
@@ -131,7 +137,8 @@ function Setup( { setSuccess } ) {
 
 			if ( submittedWhileWaiting.current ) {
 				setError( message );
-			} else {
+			} else if ( code === autoSubmittedCode.current ) {
+				// The result is dropped if the code was edited while it was being checked.
 				setAutoSubmitResult( { code, message } );
 			}
 		} );
@@ -161,6 +168,11 @@ function Setup( { setSuccess } ) {
 		},
 		[ statusWaiting, autoSubmitResult, code, enable ]
 	);
+
+	const hint =
+		! error && autoSubmitResult?.code === code
+			? 'That code could not be verified. Correct it, or select Enable to see why.'
+			: '';
 
 	return (
 		<div className="wporg-2fa__totp_setup-container">
@@ -201,6 +213,7 @@ function Setup( { setSuccess } ) {
 				setInputs={ setInputs }
 				error={ error }
 				setError={ setError }
+				hint={ hint }
 				isBusy={ statusWaiting }
 			/>
 		</div>
@@ -300,6 +313,7 @@ function createQrCode( data ) {
  * @param props.setInputs
  * @param props.error
  * @param props.setError
+ * @param props.hint
  * @param props.isBusy
  */
 function SetupForm( {
@@ -310,6 +324,7 @@ function SetupForm( {
 	setInputs,
 	error,
 	setError,
+	hint,
 	isBusy,
 } ) {
 	const inputsRef = useRef( inputs );
@@ -347,6 +362,10 @@ function SetupForm( {
 					error={ error }
 					setError={ setError }
 				/>
+
+				<p className="wporg-2fa__setup-form-hint" role="status">
+					{ hint }
+				</p>
 
 				<div className="wporg-2fa__submit-actions">
 					<Button

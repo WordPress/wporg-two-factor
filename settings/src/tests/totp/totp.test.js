@@ -68,9 +68,9 @@ describe( 'TOTP setup', () => {
 	} );
 
 	it( 'should submit the code once all six digits are entered', async () => {
-		const { findByText } = await renderSetup( () => Promise.resolve( {} ) );
+		const { container, findByText } = await renderSetup( () => Promise.resolve( {} ) );
 
-		enterCode( document.body, '123456' );
+		enterCode( container, '123456' );
 
 		expect( await findByText( 'Success' ) ).not.toBeNull();
 		expect( totpCalls() ).toHaveLength( 1 );
@@ -85,21 +85,49 @@ describe( 'TOTP setup', () => {
 		expect( totpCalls() ).toHaveLength( 0 );
 	} );
 
+	it( 'should not submit six characters that are not all digits', async () => {
+		const { container } = await renderSetup( () => Promise.resolve( {} ) );
+
+		enterCode( container, '12345a' );
+
+		expect( totpCalls() ).toHaveLength( 0 );
+	} );
+
 	it( 'should keep a failed automatic submission quiet until the button is clicked', async () => {
-		const { container, getAllByText, getByText, queryAllByText } = await renderSetup( () =>
-			Promise.reject( { message: 'Invalid code' } )
-		);
+		const { container, findByRole, getAllByText, getByText, queryAllByText } =
+			await renderSetup( () => Promise.reject( { message: 'Invalid code' } ) );
 
 		enterCode( container, '123456' );
 
-		await waitFor( () => expect( getByText( 'Enable' ) ).not.toBeNull() );
+		const hint = await findByRole( 'status' );
+
+		await waitFor( () => expect( hint.textContent ).toContain( 'could not be verified' ) );
 		expect( queryAllByText( 'Invalid code' ) ).toHaveLength( 0 );
 
 		await act( async () => fireEvent.click( getByText( 'Enable' ) ) );
 
 		// We may have this message multiple times, because of 'speak'.
 		expect( getAllByText( 'Invalid code' ).length ).toBeGreaterThanOrEqual( 1 );
+		expect( hint.textContent ).toBe( '' );
 		expect( totpCalls() ).toHaveLength( 1 );
+	} );
+
+	it( 'should try the same code again after it was cleared and retyped', async () => {
+		const { container, findByRole, getByText } = await renderSetup( () =>
+			Promise.reject( { message: 'Invalid code' } )
+		);
+		const hint = await findByRole( 'status' );
+
+		enterCode( container, '123456' );
+		await waitFor( () => expect( hint.textContent ).not.toBe( '' ) );
+
+		fireEvent.click( getByText( 'Clear' ) );
+		expect( hint.textContent ).toBe( '' );
+
+		enterCode( container, '123456' );
+		await waitFor( () => expect( hint.textContent ).not.toBe( '' ) );
+
+		expect( totpCalls() ).toHaveLength( 2 );
 	} );
 
 	it( 'should show the error of a failed automatic submission when the button was clicked during it', async () => {
