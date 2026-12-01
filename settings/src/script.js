@@ -81,6 +81,7 @@ function Main( { userId, isOnboarding } ) {
 	// Trigger a re-render when the back/forward buttons are clicked.
 	const handlePopState = useCallback( () => {
 		currentUrl.current = new URL( document.location.href );
+		setGlobalNotice( '' );
 		setScreen( getScreenFromUrl( currentUrl.current, isOnboarding ) );
 	}, [ isOnboarding ] );
 
@@ -109,9 +110,12 @@ function Main( { userId, isOnboarding } ) {
 	 *
 	 * This is used in conjunction with real links in order to preserve deep linking and other foundational
 	 * behaviors that are broken otherwise.
+	 *
+	 * @param {string} nextScreen The screen to show.
+	 * @param {string} notice     Optional. A notice to show on that screen; any other notice is cleared.
 	 */
 	const navigateToScreen = useCallback(
-		( nextScreen ) => {
+		( nextScreen, notice = '' ) => {
 			// Reset to initial after navigating away from a page.
 			// Note: password was initially not in record, this would prevent incomplete state
 			// from resetting when leaving the password setting page.
@@ -128,7 +132,7 @@ function Main( { userId, isOnboarding } ) {
 			window.history.pushState( {}, '', currentUrl.current );
 
 			setError( '' );
-			setGlobalNotice( '' );
+			setGlobalNotice( notice );
 			setScreen( nextScreen );
 		},
 		[ hasEdits, edit, record ]

@@ -26,7 +26,7 @@ import { GlobalContext } from '../script';
  */
 export default function Password() {
 	const {
-		setGlobalNotice,
+		navigateToScreen,
 		user: {
 			userRecord: { hasEdits, editedRecord, record, edit, save },
 			isSaving,
@@ -35,20 +35,19 @@ export default function Password() {
 	const [ inputType, setInputType ] = useState( 'password' );
 	const [ hasAttemptedSave, setHasAttemptedSave ] = useState( false );
 	const [ saveError, setSaveError ] = useState( false );
+	const [ hasSaved, setHasSaved ] = useState( false );
 	let passwordStrong = true; // Saved passwords have already passed the test.
 
 	if ( hasEdits ) {
 		passwordStrong = isPasswordStrong( editedRecord.password, record );
 	}
 
-	// Clear the "saved password" notice when password is being changed.
+	// Leaving from an effect lets the navigation see the saved record, not the edits from before the save.
 	useEffect( () => {
-		if ( ! hasEdits ) {
-			return;
+		if ( hasSaved ) {
+			navigateToScreen( 'home', 'Password changed.' );
 		}
-
-		setGlobalNotice( '' );
-	}, [ hasEdits, setGlobalNotice ] );
+	}, [ hasSaved, navigateToScreen ] );
 
 	/**
 	 * Handle clicking the `Generate Password` button.
@@ -85,9 +84,9 @@ export default function Password() {
 			} );
 			apiFetch.nonceMiddleware.nonce = await response.text();
 
-			setGlobalNotice( 'New password saved.' );
+			setHasSaved( true );
 		},
-		[ passwordStrong, isSaving, save, setGlobalNotice ]
+		[ passwordStrong, isSaving, save ]
 	);
 
 	const handlePasswordChange = useCallback(

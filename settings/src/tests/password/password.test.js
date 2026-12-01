@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, act } from '@testing-library/react';
 
 /**
  * WordPress dependencies
@@ -45,7 +45,7 @@ const mockContext = {
 		},
 		isSaving: false,
 	},
-	setGlobalNotice: vi.fn(),
+	navigateToScreen: vi.fn(),
 };
 
 describe( 'Password', () => {
@@ -60,7 +60,7 @@ describe( 'Password', () => {
 	afterEach( () => {
 		mockContext.user.userRecord.edit.mockReset();
 		mockContext.user.userRecord.save.mockReset();
-		mockContext.setGlobalNotice.mockReset();
+		mockContext.navigateToScreen.mockReset();
 	} );
 
 	describe( 'Messaging', () => {
@@ -173,6 +173,45 @@ describe( 'Password', () => {
 		fireEvent.click( saveButton );
 
 		expect( mockContext.user.userRecord.save ).toHaveBeenCalled();
+	} );
+
+	it( 'should return to the main screen with a confirmation after saving', async () => {
+		mockContext.user.userRecord.editedRecord.password = '@#4asdf34asdfasdf';
+		mockContext.user.userRecord.hasEdits = true;
+
+		mockGlobalContext( mockContext );
+		mockPasswordEstimator( 4 );
+
+		const { getByLabelText } = render( <Password />, {
+			wrapper: ( { children } ) => (
+				<GlobalContext.Provider value={ mockContext }>{ children }</GlobalContext.Provider>
+			),
+		} );
+
+		await act( async () => fireEvent.submit( getByLabelText( 'New Password' ) ) );
+
+		expect( mockContext.navigateToScreen ).toHaveBeenCalledWith( 'home', 'Password changed.' );
+	} );
+
+	it( 'should stay on the password screen if saving fails', async () => {
+		mockContext.user.userRecord.editedRecord.password = '@#4asdf34asdfasdf';
+		mockContext.user.userRecord.hasEdits = true;
+		mockContext.user.userRecord.save.mockRejectedValue( { message: 'Not saved.' } );
+
+		mockGlobalContext( mockContext );
+		mockPasswordEstimator( 4 );
+
+		const { getByLabelText, getAllByText } = render( <Password />, {
+			wrapper: ( { children } ) => (
+				<GlobalContext.Provider value={ mockContext }>{ children }</GlobalContext.Provider>
+			),
+		} );
+
+		await act( async () => fireEvent.submit( getByLabelText( 'New Password' ) ) );
+
+		// We may have this message multiple times, because of 'speak'.
+		expect( getAllByText( 'Not saved.' ).length ).toBeGreaterThanOrEqual( 1 );
+		expect( mockContext.navigateToScreen ).not.toHaveBeenCalled();
 	} );
 
 	it( 'should submit form on enter', () => {
