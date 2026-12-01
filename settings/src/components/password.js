@@ -26,7 +26,6 @@ import { GlobalContext } from '../script';
  */
 export default function Password() {
 	const {
-		setGlobalNotice,
 		navigateToScreen,
 		user: {
 			userRecord: { hasEdits, editedRecord, record, edit, save },
@@ -43,14 +42,12 @@ export default function Password() {
 		passwordStrong = isPasswordStrong( editedRecord.password, record );
 	}
 
-	// Clear the "saved password" notice when password is being changed.
+	// Leaving from an effect lets the navigation see the saved record, not the edits from before the save.
 	useEffect( () => {
-		if ( ! hasEdits ) {
-			return;
+		if ( hasSaved ) {
+			navigateToScreen( 'home', 'Password changed.' );
 		}
-
-		setGlobalNotice( '' );
-	}, [ hasEdits, setGlobalNotice ] );
+	}, [ hasSaved, navigateToScreen ] );
 
 	/**
 	 * Handle clicking the `Generate Password` button.
@@ -104,25 +101,6 @@ export default function Password() {
 		() => setInputType( inputType === 'password' ? 'text' : 'password' ),
 		[ inputType ]
 	);
-
-	const handleDone = useCallback( () => navigateToScreen( 'home' ), [ navigateToScreen ] );
-
-	if ( hasSaved ) {
-		return (
-			<>
-				<Notice status="success" isDismissible={ false }>
-					<Icon icon={ check } />
-					Password changed.
-				</Notice>
-
-				<p className="wporg-2fa__submit-actions">
-					<Button variant="primary" onClick={ handleDone }>
-						Done
-					</Button>
-				</p>
-			</>
-		);
-	}
 
 	return (
 		<form onSubmit={ handleFormSubmit }>

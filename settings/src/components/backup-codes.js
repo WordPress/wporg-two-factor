@@ -56,7 +56,6 @@ export default function BackupCodes( { onSuccess = () => {} } ) {
  */
 function Setup( { setGenerating, onSuccess } ) {
 	const {
-		setGlobalNotice,
 		user: { userRecord },
 		setError,
 		error,
@@ -105,10 +104,9 @@ function Setup( { setGenerating, onSuccess } ) {
 		// TODO: Add try catch here after https://github.com/WordPress/wporg-two-factor/pull/187/files is merged.
 		// The codes have already been saved to usermeta, see `generateCodes()` above.
 		setBackupCodesVerified( true );
-		setGlobalNotice( 'Backup codes have been enabled.' );
 		setGenerating( false );
 		onSuccess();
-	}, [ setBackupCodesVerified, setGlobalNotice, setGenerating, onSuccess ] );
+	}, [ setBackupCodesVerified, setGenerating, onSuccess ] );
 
 	return (
 		<>
