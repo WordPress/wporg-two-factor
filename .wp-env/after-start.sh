@@ -1,8 +1,11 @@
 #!/bin/bash
 
+# wp-env mounts the plugin under the checkout's folder name, which differs in a git worktree.
+plugin_dir="wp-content/plugins/$(basename "$(pwd -P)")"
+
 # Install Composer dependencies for both CLI and test environments.
-wp-env run cli --env-cwd=wp-content/plugins/wporg-two-factor composer install
-wp-env run tests-cli --env-cwd=wp-content/plugins/wporg-two-factor composer install
+wp-env run cli --env-cwd="$plugin_dir" composer install
+wp-env run tests-cli --env-cwd="$plugin_dir" composer install
 
 # Activate all plugins network-wide.
 wp-env run cli wp plugin activate --network --all
