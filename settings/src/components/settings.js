@@ -56,9 +56,7 @@ export default function Settings() {
 			title: 'Backup codes',
 			component: (
 				<BackupCodes
-					onSuccess={ () =>
-						navigateToScreen( 'home', 'Backup codes have been enabled.' )
-					}
+					onSuccess={ () => navigateToScreen( 'home', 'Backup codes have been saved.' ) }
 				/>
 			),
 		},
