@@ -81,6 +81,7 @@ function Main( { userId, isOnboarding } ) {
 	// Trigger a re-render when the back/forward buttons are clicked.
 	const handlePopState = useCallback( () => {
 		currentUrl.current = new URL( document.location.href );
+		setGlobalNotice( '' );
 		setScreen( getScreenFromUrl( currentUrl.current, isOnboarding ) );
 	}, [ isOnboarding ] );
 
