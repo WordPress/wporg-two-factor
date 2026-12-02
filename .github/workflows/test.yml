@@ -17,7 +17,7 @@ concurrency:
 # The jobs run in parallel, so the slower one sets how long the tests take.
 jobs:
   php:
-    name: PHP
+    name: PHPUnit
 
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -125,7 +125,7 @@ jobs:
       run: composer test
 
   js:
-    name: JavaScript
+    name: Vitest
 
     runs-on: ubuntu-latest
     timeout-minutes: 10
