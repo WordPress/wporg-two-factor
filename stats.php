@@ -28,10 +28,10 @@ function provider_name_from_key( $provider ) {
 /**
  * Record stats for number of authentications per provider per day.
  *
- * @param int                       $user_id  The ID of the user who authenticated.
+ * @param \WP_User                  $user     The user who authenticated.
  * @param \Two_Factor_Provider|null $provider The provider they authenticated with.
  */
-function two_factor_user_authenticated( $user_id, $provider ) {
+function two_factor_user_authenticated( $user, $provider ) {
 	if ( ! $provider ) {
 		return;
 	}
