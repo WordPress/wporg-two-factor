@@ -389,6 +389,83 @@ function get_enable_2fa_notice( string $existing_notices = '' ): string {
 }
 
 /**
+ * Replace the Two Factor plugin's backup codes notice, which links to the hidden settings on profile.php.
+ *
+ * @return void
+ */
+function replace_backup_codes_admin_notice(): void {
+	if ( ! class_exists( 'Two_Factor_Backup_Codes' ) ) {
+		return;
+	}
+
+	remove_action( 'admin_notices', array( Two_Factor_Backup_Codes::get_instance(), 'admin_notices' ) );
+
+	$notice = get_backup_codes_notice( wp_get_current_user() );
+
+	if ( $notice ) {
+		printf( '<div class="notice notice-warning"><p>%s</p></div>', wp_kses_post( $notice ) );
+	}
+}
+add_action( 'admin_notices', __NAMESPACE__ . '\replace_backup_codes_admin_notice', 0 ); // Before the Two Factor plugin's notice.
+
+/**
+ * Prepend the backup codes notice to the global header alerts.
+ *
+ * @param string $existing_notices The alerts other plugins added.
+ * @return string
+ */
+function add_backup_codes_header_notice( string $existing_notices = '' ): string {
+	return get_backup_codes_notice( wp_get_current_user() ) . $existing_notices;
+}
+add_filter( 'wporg_global_header_alert_markup', __NAMESPACE__ . '\add_backup_codes_header_notice' );
+
+/**
+ * Get the notice for a user who is out of, or running low on, backup codes.
+ *
+ * @param WP_User $user The user to check.
+ * @return string An empty string when the user has enough codes, or doesn't use them.
+ */
+function get_backup_codes_notice( $user ): string {
+	if ( ! $user instanceof WP_User || ! $user->exists() || ! class_exists( 'Two_Factor_Backup_Codes' ) ) {
+		return '';
+	}
+
+	if ( ! in_array( 'Two_Factor_Backup_Codes', Two_Factor_Core::get_enabled_providers_for_user( $user->ID ), true ) ) {
+		return '';
+	}
+
+	$count = Two_Factor_Backup_Codes::codes_remaining_for_user( $user );
+	$url   = add_query_arg( 'screen', 'backup-codes', get_edit_account_url( $user ) );
+
+	if ( 0 === $count ) {
+		return sprintf(
+			/* translators: %s: URL of the backup codes settings. */
+			__( 'You are out of backup codes. Please <a href="%s">generate new ones</a>.', 'wporg' ),
+			esc_url( $url )
+		);
+	}
+
+	/** This filter is documented in the Two Factor plugin's providers/class-two-factor-backup-codes.php */
+	$threshold = (int) apply_filters( 'two_factor_backup_codes_low_threshold', 2, $user );
+
+	if ( $count > $threshold ) {
+		return '';
+	}
+
+	return sprintf(
+		/* translators: 1: Number of backup codes left, 2: URL of the backup codes settings. */
+		_n(
+			'You only have %1$s backup code left. Please <a href="%2$s">generate new ones</a> before you run out.',
+			'You only have %1$s backup codes left. Please <a href="%2$s">generate new ones</a> before you run out.',
+			$count,
+			'wporg'
+		),
+		number_format_i18n( $count ),
+		esc_url( $url )
+	);
+}
+
+/**
  * Remove the 2FA settings page from the admin menu.
  *
  * We don't want site admins making changes, etc.
