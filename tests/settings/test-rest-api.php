@@ -62,7 +62,9 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 
 		$GLOBALS['super_admins']                      = array();
 		$GLOBALS['mock_is_special_user']              = array();
+		$GLOBALS['mock_bp_displayed_user_id']         = 0;
 		$GLOBALS['wp_rest_application_password_uuid'] = null;
+		unset( $_GET['newuseremail'] );
 	}
 
 	/**
@@ -308,5 +310,46 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 
 		$this->assertIsArray( $data['2fa_available_providers'] );
 		$this->assertEmpty( $data['2fa_available_providers'] );
+	}
+
+	/**
+	 * Clicking the confirmation link changes the email only when the hash matches.
+	 *
+	 * @covers WordPressdotorg\Two_Factor\process_email_change_confirmation
+	 * @dataProvider data_email_change_confirmation
+	 *
+	 * @param string|array $newuseremail   The `newuseremail` query value from the link.
+	 * @param string       $expected_email The address the user should have afterwards.
+	 */
+	public function test_email_change_confirmation( $newuseremail, string $expected_email ): void {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'old@example.org' ) );
+		update_user_meta(
+			$user_id,
+			'_new_email',
+			array(
+				'hash'     => 'a1b2c3',
+				'newemail' => 'new@example.org',
+			)
+		);
+
+		$GLOBALS['mock_bp_displayed_user_id'] = $user_id;
+		$_GET['newuseremail']                 = $newuseremail;
+
+		WordPressdotorg\Two_Factor\process_email_change_confirmation();
+
+		$this->assertSame( $expected_email, get_userdata( $user_id )->user_email );
+	}
+
+	/**
+	 * Data provider for test_email_change_confirmation().
+	 *
+	 * @return array
+	 */
+	public function data_email_change_confirmation(): array {
+		return array(
+			'matching hash'          => array( 'a1b2c3', 'new@example.org' ),
+			// Used to reach hash_equals() as an array and fatal.
+			'array-valued parameter' => array( array( 'a1b2c3' ), 'old@example.org' ),
+		);
 	}
 }

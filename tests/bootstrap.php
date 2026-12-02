@@ -39,10 +39,20 @@ function is_special_user( $user_id = false ) {
 }
 
 /**
+ * Mocks BuddyPress's displayed profile user on profiles.wordpress.org.
+ *
+ * @return int The user ID, or 0 when no profile is displayed.
+ */
+function bp_displayed_user_id() {
+	return $GLOBALS['mock_bp_displayed_user_id'];
+}
+
+/**
  * Manually load the plugin being tested.
  */
 function _manually_load_plugin() {
-	$GLOBALS['mock_is_special_user'] = array();
+	$GLOBALS['mock_is_special_user']      = array();
+	$GLOBALS['mock_bp_displayed_user_id'] = 0;
 
 	// Mimic w.org capes.php.
 	$GLOBALS['super_admins'] = array();
