@@ -74,8 +74,7 @@ function remove_admin_profile_php() {
 	);
 
 	// Hide the fields through Javascript due to lack of core hooks.
-	// phpcs:ignore WordPress.WP.EnqueuedResourceParameters.NoExplicitVersion -- Only carries the inline script, there is no file to version.
-	wp_register_script( 'hide-settings', '', array( 'jquery' ), '', true );
+	wp_register_script( 'hide-settings', '', array( 'jquery' ), '', true ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.NoExplicitVersion -- Only carries the inline script, there is no file to version.
 	wp_enqueue_script( 'hide-settings' );
 	wp_add_inline_script(
 		'hide-settings',
