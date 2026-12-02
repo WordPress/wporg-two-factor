@@ -9,8 +9,9 @@ on:
 permissions:
   contents: read
 
+# Superseded PR runs get cancelled. Each trunk push gets its own group, so no commit goes untested.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The jobs run in parallel, so the slower one sets how long the tests take.
@@ -71,7 +72,7 @@ jobs:
       env:
         WP_VERSION: ${{ steps.wp.outputs.version }}
       run: |
-        git clone --depth=1 --no-checkout --branch="$WP_VERSION" https://github.com/WordPress/wordpress-develop.git
+        git clone --depth=1 --filter=blob:none --no-checkout --branch="$WP_VERSION" https://github.com/WordPress/wordpress-develop.git
         git -C wordpress-develop sparse-checkout set --cone tests/phpunit
         git -C wordpress-develop checkout
 
