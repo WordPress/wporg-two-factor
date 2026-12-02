@@ -1,5 +1,12 @@
 <?php
+/**
+ * Revalidation of the two-factor session, aka "sudo mode".
+ *
+ * @package WordPressdotorg\Two_Factor
+ */
+
 namespace WordPressdotorg\Two_Factor\Revalidation;
+
 use Two_Factor_Core;
 
 defined( 'WPINC' ) || die();
@@ -40,13 +47,13 @@ function get_status() {
 	$expires_at     = $last_validated + $timeout;
 	$expires_save   = $last_validated + $save_timeout;
 
-	return [
+	return array(
 		'last_validated'   => $last_validated,
 		'expires_at'       => $expires_at,
 		'expires_save'     => $expires_save,
 		'needs_revalidate' => ( ! $last_validated || $expires_at < time() ),
 		'can_save'         => ( $expires_save > time() ),
-	];
+	);
 }
 
 /**
@@ -80,7 +87,7 @@ function auth_redirect( $redirect_to = '' ) {
 function get_url( $redirect_to = '' ) {
 	$url = Two_Factor_Core::get_user_two_factor_revalidate_url();
 	if ( ! empty( $redirect_to ) ) {
-		$url = add_query_arg( 'redirect_to', urlencode( $redirect_to ), $url );
+		$url = add_query_arg( 'redirect_to', rawurlencode( $redirect_to ), $url );
 	}
 
 	return $url;
@@ -110,21 +117,26 @@ function get_js_url( $redirect_to = '' ) {
  * When the revalidation is complete, the dialog is closed and the calling code is notified via a 'reValidationComplete' event.
  */
 function enqueue_assets() {
-	wp_enqueue_style( 'wporg-2fa-revalidation', plugins_url( 'style.css', __FILE__ ), [], filemtime( __DIR__ . '/style.css' ) );
-	wp_enqueue_script( 'wporg-2fa-revalidation', plugins_url( 'script.js', __FILE__ ), [], filemtime( __DIR__ . '/script.js' ), true );
+	wp_enqueue_style( 'wporg-2fa-revalidation', plugins_url( 'style.css', __FILE__ ), array(), filemtime( __DIR__ . '/style.css' ) );
+	wp_enqueue_script( 'wporg-2fa-revalidation', plugins_url( 'script.js', __FILE__ ), array(), filemtime( __DIR__ . '/script.js' ), true );
 
-	wp_localize_script( 'wporg-2fa-revalidation', 'wporgTwoFactorRevalidation', [
-		'cookieName' => COOKIE_NAME,
-		'l10n'       => [
-			'title'   => __( 'Two-Factor Authentication', 'wporg' ),
-			'message' => __( 'Please verify your Two-Factor Authentication to continue.', 'wporg' ),
-		],
-		'url'        => get_url(),
-	] );
+	wp_localize_script(
+		'wporg-2fa-revalidation',
+		'wporgTwoFactorRevalidation',
+		array(
+			'cookieName' => COOKIE_NAME,
+			'l10n'       => array(
+				'title'   => __( 'Two-Factor Authentication', 'wporg' ),
+				'message' => __( 'Please verify your Two-Factor Authentication to continue.', 'wporg' ),
+			),
+			'url'        => get_url(),
+		)
+	);
 }
 
-add_action( 'two_factor_user_authenticated', __NAMESPACE__ . '\set_cookie' );
-add_action( 'two_factor_user_revalidated', __NAMESPACE__ . '\set_cookie' );
+/**
+ * Set the cookie that tells JS when the revalidation expires.
+ */
 function set_cookie() {
 	if ( ! apply_filters( 'send_auth_cookies', true, 0, 0, 0, '', '' ) ) {
 		return;
@@ -148,8 +160,12 @@ function set_cookie() {
 		false // NOT HTTP only, this needs to be JS accessible.
 	);
 }
+add_action( 'two_factor_user_authenticated', __NAMESPACE__ . '\set_cookie' );
+add_action( 'two_factor_user_revalidated', __NAMESPACE__ . '\set_cookie' );
 
-add_action( 'clear_auth_cookie', __NAMESPACE__ . '\clear_cookie' );
+/**
+ * Remove the revalidation cookie when the user logs out.
+ */
 function clear_cookie() {
 	if ( ! apply_filters( 'send_auth_cookies', true, 0, 0, 0, '', '' ) ) {
 		return;
@@ -157,3 +173,4 @@ function clear_cookie() {
 
 	setcookie( COOKIE_NAME, '', time() - YEAR_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN, is_ssl(), false );
 }
+add_action( 'clear_auth_cookie', __NAMESPACE__ . '\clear_cookie' );

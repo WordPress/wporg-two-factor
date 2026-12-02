@@ -4,6 +4,8 @@
  *
  * phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- This is a shell script.
  * phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- This is intentional and necessary.
+ *
+ * @package WordPressdotorg\Two_Factor
  */
 
 if ( false !== stripos( gethostname(), 'wordpress.org' ) ) {
@@ -26,16 +28,31 @@ require_once dirname( __DIR__ ) . '/vendor/yoast/phpunit-polyfills/phpunitpolyfi
 // Give access to tests_add_filter() function.
 require_once $_tests_dir . '/includes/functions.php';
 
-// Mock w.org functions
+/**
+ * Mocks the w.org check for users with elevated privileges.
+ *
+ * @param int|false $user_id The user ID.
+ * @return bool
+ */
 function is_special_user( $user_id = false ) {
 	return in_array( $user_id, $GLOBALS['mock_is_special_user'], true );
+}
+
+/**
+ * Mocks BuddyPress's displayed profile user on profiles.wordpress.org.
+ *
+ * @return int The user ID, or 0 when no profile is displayed.
+ */
+function bp_displayed_user_id() {
+	return $GLOBALS['mock_bp_displayed_user_id'];
 }
 
 /**
  * Manually load the plugin being tested.
  */
 function _manually_load_plugin() {
-	$GLOBALS['mock_is_special_user'] = array();
+	$GLOBALS['mock_is_special_user']      = array();
+	$GLOBALS['mock_bp_displayed_user_id'] = 0;
 
 	// Mimic w.org capes.php.
 	$GLOBALS['super_admins'] = array();

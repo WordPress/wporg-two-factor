@@ -1,34 +1,66 @@
 <?php
+/**
+ * Tests for the main plugin file.
+ *
+ * @package WordPressdotorg\Two_Factor
+ */
 
 use function WordPressdotorg\Two_Factor\{ user_requires_2fa, has_ordinary_provider, after_provider_deactivated };
 use function WordPressdotorg\MU_Plugins\Encryption\{ generate_encryption_key };
 
 defined( 'WPINC' ) || die();
 
+/**
+ * Tests the enforcement of two-factor authentication and the customized providers.
+ */
 class Test_WPorg_Two_Factor extends WP_UnitTestCase {
+	/**
+	 * A user who is given elevated privileges by individual tests.
+	 *
+	 * @var WP_User
+	 */
 	protected static WP_User $privileged_user;
+
+	/**
+	 * A user without elevated privileges.
+	 *
+	 * @var WP_User
+	 */
 	protected static WP_User $regular_user;
 
 	/**
 	 * Initialize things when class loads.
+	 *
+	 * @param WP_UnitTest_Factory $factory The factory that creates the fixtures.
 	 */
-	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) : void {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		// Roles, etc will be assigned dynamically by individual tests.
 		self::$privileged_user = $factory->user->create_and_get( array( 'user_login' => 'privileged_user' ) );
 
-		self::$regular_user = $factory->user->create_and_get( array(
-			'user_login' => 'regular_user',
-			'role'       => 'contributor',
-		) );
+		self::$regular_user = $factory->user->create_and_get(
+			array(
+				'user_login' => 'regular_user',
+				'role'       => 'contributor',
+			)
+		);
 
 		// Generate an encryption key for testing with.
 		if ( ! function_exists( 'wporg_encryption_keys' ) ) {
+			/**
+			 * Mimics the w.org encryption keys.
+			 *
+			 * @return array
+			 */
 			function wporg_encryption_keys() {
 				static $keys = null;
 
-				return $keys ?? $keys = [
-					'two-factor' => generate_encryption_key(),
-				];
+				if ( null === $keys ) {
+					$keys = array(
+						'two-factor' => generate_encryption_key(),
+					);
+				}
+
+				return $keys;
 			}
 		}
 	}
@@ -36,7 +68,7 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	/**
 	 * Reset things that aren't automatically reset by Core. Runs after each test.
 	 */
-	public function tear_down() : void {
+	public function tear_down(): void {
 		parent::tear_down();
 
 		$GLOBALS['super_admins']         = array();
@@ -44,9 +76,11 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only the providers that WordPress.org supports are available.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\two_factor_providers
 	 */
-	public function test_two_factor_providers() : void {
+	public function test_two_factor_providers(): void {
 		$actual = Two_Factor_Core::get_providers();
 		$this->assertArrayHasKey( 'Two_Factor_Totp', $actual );
 		$this->assertArrayHasKey( 'Two_Factor_Backup_Codes', $actual );
@@ -58,8 +92,10 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 
 	/**
 	 * Enable a 2FA provider on the given user.
+	 *
+	 * @param int $user_id The user ID.
 	 */
-	protected function enable_2fa_for_user( int $user_id ) : void {
+	protected function enable_2fa_for_user( int $user_id ): void {
 		// This should start counting at one instead of zero, to match `Two_Factor_Core`.
 		update_user_meta( $user_id, Two_Factor_Core::ENABLED_PROVIDERS_USER_META_KEY, array( 1 => 'Two_Factor_Totp' ) );
 		update_user_meta( $user_id, Two_Factor_Core::PROVIDER_USER_META_KEY, 'Two_Factor_Totp' );
@@ -79,7 +115,7 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		// Enable TOTP.
 		$totp_provider = Two_Factor_Core::get_providers()['Two_Factor_Totp'];
 		$totp_provider->set_user_totp_key( self::$regular_user->ID, $totp_provider->generate_key() );
-		$enabled       = Two_Factor_Core::enable_provider_for_user( self::$regular_user->ID, 'Two_Factor_Totp' );
+		$enabled = Two_Factor_Core::enable_provider_for_user( self::$regular_user->ID, 'Two_Factor_Totp' );
 		$this->assertTrue( $enabled );
 
 		// Enable backup codes.
@@ -88,7 +124,7 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		$enabled = Two_Factor_Core::enable_provider_for_user( self::$regular_user->ID, 'Two_Factor_Backup_Codes' );
 		$this->assertTrue( $enabled );
 
-		$expected = [ 'Two_Factor_Totp', 'Two_Factor_Backup_Codes' ];
+		$expected = array( 'Two_Factor_Totp', 'Two_Factor_Backup_Codes' );
 		$actual   = Two_Factor_Core::get_enabled_providers_for_user( self::$regular_user );
 		$this->assertSame( $expected, $actual );
 
@@ -99,6 +135,8 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * WebAuthn and TOTP are ordinary providers, Backup Codes are not.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\has_ordinary_provider
 	 */
 	public function test_has_ordinary_provider() {
@@ -108,9 +146,11 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Super admins lose that status until they enable 2FA.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\remove_super_admins_until_2fa_enabled
 	 */
-	public function test_super_admin_removed_when_2fa_not_enabled() : void {
+	public function test_super_admin_removed_when_2fa_not_enabled(): void {
 		global $mock_is_special_user, $super_admins;
 		$mock_is_special_user = array( self::$privileged_user->ID );
 		$super_admins[]       = self::$privileged_user->user_login;
@@ -122,9 +162,11 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Super admins keep that status once 2FA is enabled.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\remove_super_admins_until_2fa_enabled
 	 */
-	public function test_super_admin_maintained_when_2fa_enabled() : void {
+	public function test_super_admin_maintained_when_2fa_enabled(): void {
 		global $mock_is_special_user, $super_admins;
 		$mock_is_special_user = array( self::$privileged_user->ID );
 		$super_admins[]       = self::$privileged_user->user_login;
@@ -137,9 +179,11 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Privileged users lose their capabilities until they enable 2FA.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\remove_capabilities_until_2fa_enabled
 	 */
-	public function test_caps_removed_when_2fa_not_enabled() : void {
+	public function test_caps_removed_when_2fa_not_enabled(): void {
 		global $mock_is_special_user, $super_admins;
 		$mock_is_special_user = array( self::$privileged_user->ID );
 		$super_admins[]       = self::$privileged_user->user_login;
@@ -154,9 +198,11 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Privileged users keep their capabilities once 2FA is enabled.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\remove_capabilities_until_2fa_enabled
 	 */
-	public function test_caps_maintained_when_2fa_enabled() : void {
+	public function test_caps_maintained_when_2fa_enabled(): void {
 		global $mock_is_special_user, $super_admins;
 		$mock_is_special_user = array( self::$privileged_user->ID );
 		$super_admins[]       = self::$privileged_user->user_login;
@@ -170,9 +216,11 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Users with elevated privileges require 2FA.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\user_requires_2fa
 	 */
-	public function test_user_requires_2fa() : void {
+	public function test_user_requires_2fa(): void {
 		$cases = $this->data_user_requires_2fa();
 
 		foreach ( $cases as $case ) {
@@ -191,9 +239,9 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	 *
 	 * @link https://stackoverflow.com/a/42161440/450127
 	 */
-	public function data_user_requires_2fa() : array {
+	public function data_user_requires_2fa(): array {
 		return array(
-			'is special user' => array(
+			'is special user'           => array(
 				'global_name'  => 'mock_is_special_user',
 				'global_value' => array( self::$privileged_user->ID ),
 			),
@@ -203,7 +251,7 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 				'global_value' => array( self::$privileged_user->ID ),
 			),
 
-			'wordcamp subroles' => array(
+			'wordcamp subroles'         => array(
 				'global_name'  => 'wcorg_subroles',
 				'global_value' => array(
 					self::$privileged_user->ID => array( 'wordcamp_wrangler' ),
@@ -213,13 +261,17 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Anything that isn't a user doesn't require 2FA.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\user_requires_2fa
 	 */
-	public function test_invalid_user_doesnt_require_2fa() : void {
+	public function test_invalid_user_doesnt_require_2fa(): void {
 		$this->assertFalse( user_requires_2fa( false ) );
 	}
 
 	/**
+	 * Users who need to enable 2FA are sent to the onboarding screen when they log in.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\redirect_to_2fa_settings
 	 */
 	public function test_redirected_when_2fa_needed() {
@@ -237,6 +289,8 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The login redirect is left alone for users who don't need to enable 2FA.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\redirect_to_2fa_settings
 	 */
 	public function test_not_redirected_when_2fa_not_needed() {
@@ -255,11 +309,13 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		$super_admins[]       = self::$privileged_user->user_login;
 		$this->enable_2fa_for_user( self::$privileged_user->ID );
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
-		$actual = apply_filters( 'login_redirect', $expected, $expected, self::$privileged_user);
+		$actual = apply_filters( 'login_redirect', $expected, $expected, self::$privileged_user );
 		$this->assertSame( $expected, $actual );
 	}
 
 	/**
+	 * Backup Codes never become the primary provider.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\set_primary_provider_for_user
 	 * @covers WordPressdotorg\Two_Factor\require_ordinary_provider
 	 */
@@ -295,6 +351,8 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The primary provider is an ordinary one, with Backup Codes as the secondary.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\set_primary_provider_for_user
 	 */
 	public function test_set_primary_provider_for_user() {
@@ -306,7 +364,7 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		// Enable TOTP.
 		$totp_provider = Two_Factor_Core::get_providers()['Two_Factor_Totp'];
 		$totp_provider->set_user_totp_key( self::$regular_user->ID, $totp_provider->generate_key() );
-		$enabled       = Two_Factor_Core::enable_provider_for_user( self::$regular_user->ID, 'Two_Factor_Totp' );
+		$enabled = Two_Factor_Core::enable_provider_for_user( self::$regular_user->ID, 'Two_Factor_Totp' );
 		$this->assertTrue( $enabled );
 
 		// Validate that the TOTP key was stored in an encrypted form.
@@ -325,7 +383,7 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		$this->assertSame( $expected_key, $actual_key );
 
 		// Validate that Backup Codes are now available as secondary.
-		$expected = [ 'Two_Factor_Totp', 'Two_Factor_Backup_Codes' ];
+		$expected = array( 'Two_Factor_Totp', 'Two_Factor_Backup_Codes' );
 		$actual   = Two_Factor_Core::get_enabled_providers_for_user( self::$regular_user );
 
 		$this->assertSame( $expected, $actual );
@@ -348,16 +406,18 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user_id, $expiration, 'logged_in', $token );
 
 		// Set up a 2FA session for the current user.
-		Two_Factor_Core::update_current_user_session( [
-			'two-factor-provider' => 'Two_Factor_Totp',
-			'two-factor-login'    => time(),
-		] );
+		Two_Factor_Core::update_current_user_session(
+			array(
+				'two-factor-provider' => 'Two_Factor_Totp',
+				'two-factor-login'    => time(),
+			)
+		);
 		$this->assertNotFalse( Two_Factor_Core::is_current_user_session_two_factor() );
 
 		// Temporarily remove require_ordinary_provider() so get_available_providers_for_user() returns a WP_Error.
 		$require_ordinary = 'WordPressdotorg\Two_Factor\require_ordinary_provider';
 		remove_filter( 'two_factor_enabled_providers_for_user', $require_ordinary, 99 );
-		update_user_meta( $user_id, Two_Factor_Core::ENABLED_PROVIDERS_USER_META_KEY, [ 'Non_Existent_Provider' ] );
+		update_user_meta( $user_id, Two_Factor_Core::ENABLED_PROVIDERS_USER_META_KEY, array( 'Non_Existent_Provider' ) );
 
 		try {
 			$this->assertInstanceOf( WP_Error::class, Two_Factor_Core::get_available_providers_for_user( $user_id ) );
@@ -383,7 +443,7 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		$totp_provider = Two_Factor_Core::get_providers()['Two_Factor_Totp'];
 		$totp_key      = $totp_provider->generate_key();
 
-		// Set the user meta with the unencrypted key
+		// Set the user meta with the unencrypted key.
 		update_user_meta( self::$regular_user->ID, Two_Factor_Totp::SECRET_META_KEY, $totp_key );
 		$meta_value = get_user_meta( self::$regular_user->ID, Two_Factor_Totp::SECRET_META_KEY, true );
 		$this->assertSame( $totp_key, $meta_value );
@@ -396,6 +456,5 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		$meta_value = get_user_meta( self::$regular_user->ID, Two_Factor_Totp::SECRET_META_KEY, true );
 		$this->assertNotSame( $totp_key, $meta_value );
 		$this->assertTrue( wporg_is_encrypted( $meta_value ) );
-
 	}
 }

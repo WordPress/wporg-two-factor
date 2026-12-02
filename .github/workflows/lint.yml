@@ -6,9 +6,10 @@ on:
     branches: [trunk]
   pull_request:
 
+# The jobs run in parallel, so that linting PHP doesn't add to the time it takes to lint JavaScript.
 jobs:
-  check:
-    name: All
+  js:
+    name: JavaScript
 
     runs-on: ubuntu-latest
 
@@ -26,3 +27,34 @@ jobs:
 
     - name: Lint JavaScript
       run: npm run lint:js
+
+  php:
+    name: PHP
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup PHP and Composer
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.4'
+        tools: composer:v2
+        coverage: none
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Cache Composer dependencies
+      id: composer-cache
+      uses: actions/cache@v4
+      with:
+        path: vendor
+        key: vendor-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+
+    - name: Install Composer dependencies
+      if: steps.composer-cache.outputs.cache-hit != 'true'
+      run: composer install --no-interaction --no-progress
+
+    - name: Lint PHP
+      run: composer run lint
