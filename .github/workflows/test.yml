@@ -6,12 +6,20 @@ on:
     branches: [trunk]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # The jobs run in parallel, so the slower one sets how long the tests take.
 jobs:
   php:
     name: PHP
 
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     # PHPUnit runs on the runner's own PHP and MySQL, since starting wp-env takes minutes.
     env:
@@ -24,12 +32,14 @@ jobs:
       run: sudo systemctl start --no-block mysql.service
 
     # The tests load the other plugins and the mu-plugins relative to this one, where wp-env mounts them.
-    - uses: actions/checkout@v4
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         path: ${{ env.PLUGIN_DIR }}
+        persist-credentials: false
 
     - name: Setup PHP and Composer
-      uses: shivammathur/setup-php@v2
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
       with:
         php-version: '8.4'
         tools: composer:v2
@@ -37,13 +47,20 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+    # The version ends up in URLs, paths and a cache key, so only a version number gets through.
     - name: Get the latest WordPress version
       id: wp
-      run: echo "version=$( curl -fsSL https://api.wordpress.org/core/version-check/1.7/ | jq -r '.offers[0].version' )" >> "$GITHUB_OUTPUT"
+      run: |
+        version=$( curl -fsSL https://api.wordpress.org/core/version-check/1.7/ | jq -r '.offers[0].version' )
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+          echo "::error::Unexpected WordPress version: $version"
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Cache the WordPress test suite
       id: wp-tests-cache
-      uses: actions/cache@v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: wordpress-develop
         key: wp-tests-${{ steps.wp.outputs.version }}
@@ -51,14 +68,16 @@ jobs:
     # wp-env checks out the same part of wordpress-develop.
     - name: Download the WordPress test suite
       if: steps.wp-tests-cache.outputs.cache-hit != 'true'
+      env:
+        WP_VERSION: ${{ steps.wp.outputs.version }}
       run: |
-        git clone --depth=1 --no-checkout --branch="${{ steps.wp.outputs.version }}" https://github.com/WordPress/wordpress-develop.git
+        git clone --depth=1 --no-checkout --branch="$WP_VERSION" https://github.com/WordPress/wordpress-develop.git
         git -C wordpress-develop sparse-checkout set --cone tests/phpunit
         git -C wordpress-develop checkout
 
     - name: Cache Composer dependencies
       id: composer-cache
-      uses: actions/cache@v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ env.PLUGIN_DIR }}/vendor
@@ -72,23 +91,28 @@ jobs:
       run: composer install --no-interaction --no-progress
 
     - name: Install WordPress and the plugins
+      env:
+        WP_VERSION: ${{ steps.wp.outputs.version }}
       run: |
-        curl -fsSL "https://wordpress.org/wordpress-${{ steps.wp.outputs.version }}.tar.gz" | tar -xz
+        curl -fsSL "https://wordpress.org/wordpress-$WP_VERSION.tar.gz" | tar -xz
         curl -fsSL https://github.com/WordPress/two-factor/archive/HEAD.tar.gz | tar -xz -C wordpress/wp-content/plugins
         mv wordpress/wp-content/plugins/two-factor-* wordpress/wp-content/plugins/two-factor
         curl -fsSLo webauthn.zip https://downloads.wordpress.org/plugin/two-factor-provider-webauthn.latest-stable.zip
         unzip -q webauthn.zip -d wordpress/wp-content/plugins
         cp "$PLUGIN_DIR"/.wp-env/mu-plugins/*.php wordpress/wp-content/mu-plugins/
 
+    # Matches wp-env's tests site, whose `local` environment keeps wporg-mu-plugins off its session table.
     - name: Configure the WordPress test suite
       run: |
         sed \
           -e "s:^define( 'ABSPATH'.*:define( 'ABSPATH', '$GITHUB_WORKSPACE/wordpress/' );:" \
+          -e "s/^define( 'WP_DEBUG', true );/define( 'WP_DEBUG', false );\ndefine( 'WP_ENVIRONMENT_TYPE', 'local' );/" \
           -e "s/youremptytestdbnamehere/wordpress_test/" \
           -e "s/yourusernamehere/root/" \
           -e "s/yourpasswordhere/root/" \
           -e "s/'localhost'/'127.0.0.1'/" \
           wordpress-develop/wp-tests-config-sample.php > wordpress-develop/wp-tests-config.php
+        grep -q "WP_ENVIRONMENT_TYPE" wordpress-develop/wp-tests-config.php
 
     - name: Create the database
       run: |
@@ -103,28 +127,33 @@ jobs:
     name: JavaScript
 
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
-    - uses: actions/setup-node@v4
+    - name: Setup Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .nvmrc
 
     # Restoring node_modules is faster than installing from npm's cache.
     - name: Cache NPM dependencies
       id: node-modules-cache
-      uses: actions/cache@v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           node_modules
           settings/node_modules
         key: node-modules-${{ runner.os }}-${{ hashFiles( '.nvmrc', 'package-lock.json' ) }}
 
+    # The tests need no install scripts, so none get to run.
     - name: Install NPM dependencies
       if: steps.node-modules-cache.outputs.cache-hit != 'true'
-      run: npm ci --no-audit --no-fund
+      run: npm ci --ignore-scripts --no-audit --no-fund
 
     - name: Test JS
       run: npm run test:js
