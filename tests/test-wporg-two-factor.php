@@ -5,7 +5,7 @@
  * @package WordPressdotorg\Two_Factor
  */
 
-use function WordPressdotorg\Two_Factor\{ user_requires_2fa, has_ordinary_provider, after_provider_deactivated, get_backup_codes_notice, replace_backup_codes_admin_notice };
+use function WordPressdotorg\Two_Factor\{ user_requires_2fa, has_ordinary_provider, after_provider_deactivated, get_backup_codes_notice, replace_backup_codes_admin_notice, add_backup_codes_header_notice };
 use function WordPressdotorg\MU_Plugins\Encryption\{ generate_encryption_key };
 
 defined( 'WPINC' ) || die();
@@ -520,5 +520,20 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		$this->assertFalse( has_action( 'admin_notices', $upstream_callback ) );
 		$this->assertStringContainsString( '?screen=backup-codes', $output );
 		$this->assertStringNotContainsString( 'profile.php', $output );
+	}
+
+	/**
+	 * Test that the backup codes notice is prepended to the global header alerts.
+	 *
+	 * @covers WordPressdotorg\Two_Factor\add_backup_codes_header_notice
+	 */
+	public function test_backup_codes_header_notice_prepended(): void {
+		wp_set_current_user( self::$regular_user->ID );
+		$this->assertSame( 'existing', add_backup_codes_header_notice( 'existing' ) );
+
+		$this->set_backup_codes_for_user( self::$regular_user, 0 );
+		$markup = add_backup_codes_header_notice( 'existing' );
+		$this->assertStringStartsWith( 'You are out of backup codes.', $markup );
+		$this->assertStringEndsWith( 'existing', $markup );
 	}
 }
