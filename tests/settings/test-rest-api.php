@@ -1,9 +1,28 @@
 <?php
+/**
+ * Tests for the REST API endpoints and user fields.
+ *
+ * @package WordPressdotorg\Two_Factor
+ */
 
 defined( 'WPINC' ) || die();
 
+/**
+ * Tests the `wporg-two-factor/1.0` routes and the fields added to the user entity.
+ */
 class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
+	/**
+	 * A user who is given elevated privileges by individual tests.
+	 *
+	 * @var WP_User
+	 */
 	protected static WP_User $privileged_user;
+
+	/**
+	 * A user without elevated privileges.
+	 *
+	 * @var WP_User
+	 */
 	protected static WP_User $regular_user;
 
 	/**
@@ -15,21 +34,25 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 
 	/**
 	 * Initialize things when class loads.
+	 *
+	 * @param WP_UnitTest_Factory $factory The factory that creates the fixtures.
 	 */
-	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) : void {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		// Roles, etc will be assigned dynamically by individual tests.
 		self::$privileged_user = $factory->user->create_and_get( array( 'user_login' => 'privileged_user' ) );
 
-		self::$regular_user = $factory->user->create_and_get( array(
-			'user_login' => 'regular_user',
-			'role'       => 'contributor',
-		) );
+		self::$regular_user = $factory->user->create_and_get(
+			array(
+				'user_login' => 'regular_user',
+				'role'       => 'contributor',
+			)
+		);
 	}
 
 	/**
 	 * Reset things that aren't automatically reset by Core. Runs after each test.
 	 */
-	public function tear_down() : void {
+	public function tear_down(): void {
 		if ( $this->totp_key_filter ) {
 			remove_filter( 'get_user_metadata', $this->totp_key_filter );
 			$this->totp_key_filter = null;
@@ -37,15 +60,20 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 
 		parent::tear_down();
 
-		$GLOBALS['super_admins']                     = array();
-		$GLOBALS['mock_is_special_user']             = array();
+		$GLOBALS['super_admins']                      = array();
+		$GLOBALS['mock_is_special_user']              = array();
 		$GLOBALS['wp_rest_application_password_uuid'] = null;
 	}
 
 	/**
 	 * Perform an internal API request.
+	 *
+	 * @param string $method   The HTTP method.
+	 * @param string $endpoint The route to request.
+	 * @param array  $params   Optional. The query parameters. Default empty array.
+	 * @return array
 	 */
-	protected function api_request( string $method, string $endpoint, array $params = [] ) : array {
+	protected function api_request( string $method, string $endpoint, array $params = array() ): array {
 		$request = new WP_REST_Request( $method, $endpoint );
 		$request->set_query_params( $params );
 
@@ -60,11 +88,13 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 	 * side effect in this plugin combination, so a filter keeps the secret readable for the
 	 * duration of the test. That's enough for `is_user_using_two_factor()` to report the user as
 	 * protected, which is the precondition the revalidation check depends on.
+	 *
+	 * @param int $user_id The user ID.
 	 */
-	protected function enable_totp_for_user( int $user_id ) : void {
+	protected function enable_totp_for_user( int $user_id ): void {
 		$totp_key = Two_Factor_Totp::generate_key();
 
-		$this->totp_key_filter = function( $value, $object_id, $meta_key ) use ( $totp_key ) {
+		$this->totp_key_filter = static function ( $value, $object_id, $meta_key ) use ( $totp_key ) {
 			if ( Two_Factor_Totp::SECRET_META_KEY === $meta_key ) {
 				return array( $totp_key );
 			}
@@ -77,10 +107,12 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The TOTP setup endpoint returns a secret key and the URL for its QR code.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\rest_get_totp_setup
 	 * @covers WordPressdotorg\Two_Factor\register_rest_routes
 	 */
-	public function test_totp_setup_returns_expected_data() : void {
+	public function test_totp_setup_returns_expected_data(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		$actual = $this->api_request(
@@ -102,13 +134,13 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 	 * @covers WordPressdotorg\Two_Factor\rest_get_totp_setup
 	 * @covers WordPressdotorg\Two_Factor\register_rest_routes
 	 */
-	public function test_totp_setup_requires_authorization() : void {
+	public function test_totp_setup_requires_authorization(): void {
 		wp_set_current_user( self::$regular_user->ID, self::$regular_user->user_login );
 
 		$request = new WP_REST_Request( 'GET', '/wporg-two-factor/1.0/totp-setup' );
 		$request->set_query_params( array( 'user_id' => self::$privileged_user->ID ) );
 		$response = rest_do_request( $request );
-		$actual = rest_get_server()->response_to_data( $response, false );
+		$actual   = rest_get_server()->response_to_data( $response, false );
 
 		$this->assertSame( 'rest_forbidden', $actual['code'] );
 		$this->assertSame( 403, $actual['data']['status'] );
@@ -123,7 +155,7 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 	 * @covers WordPressdotorg\Two_Factor\rest_update_provider_status
 	 * @covers WordPressdotorg\Two_Factor\register_rest_routes
 	 */
-	public function test_provider_status_requires_two_factor_revalidation() : void {
+	public function test_provider_status_requires_two_factor_revalidation(): void {
 		$this->enable_totp_for_user( self::$privileged_user->ID );
 
 		// The session created by wp_set_current_user() never passed 2FA, mirroring an Application Password request.
@@ -131,11 +163,13 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 		$this->assertTrue( Two_Factor_Core::is_user_using_two_factor( self::$privileged_user->ID ) );
 
 		$request = new WP_REST_Request( 'POST', '/wporg-two-factor/1.0/provider-status' );
-		$request->set_query_params( array(
-			'user_id'  => self::$privileged_user->ID,
-			'provider' => 'Two_Factor_Totp',
-			'status'   => 'disable',
-		) );
+		$request->set_query_params(
+			array(
+				'user_id'  => self::$privileged_user->ID,
+				'provider' => 'Two_Factor_Totp',
+				'status'   => 'disable',
+			)
+		);
 		$response = rest_do_request( $request );
 
 		$this->assertTrue( $response->is_error() );
@@ -153,16 +187,18 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 	 * @covers WordPressdotorg\Two_Factor\rest_update_provider_status
 	 * @covers WordPressdotorg\Two_Factor\register_rest_routes
 	 */
-	public function test_provider_status_allows_initial_enrollment() : void {
+	public function test_provider_status_allows_initial_enrollment(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 		$this->assertFalse( Two_Factor_Core::is_user_using_two_factor( self::$privileged_user->ID ) );
 
 		$request = new WP_REST_Request( 'POST', '/wporg-two-factor/1.0/provider-status' );
-		$request->set_query_params( array(
-			'user_id'  => self::$privileged_user->ID,
-			'provider' => 'Two_Factor_Totp',
-			'status'   => 'enable',
-		) );
+		$request->set_query_params(
+			array(
+				'user_id'  => self::$privileged_user->ID,
+				'provider' => 'Two_Factor_Totp',
+				'status'   => 'enable',
+			)
+		);
 		$response = rest_do_request( $request );
 
 		// Revalidation only kicks in once a user is already protected, so enrolling the first provider must be allowed rather than rejected with a 403.
@@ -179,15 +215,17 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 	 *
 	 * @covers WordPressdotorg\Two_Factor\register_rest_routes
 	 */
-	public function test_provider_status_rejects_non_string_provider() : void {
+	public function test_provider_status_rejects_non_string_provider(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		$request = new WP_REST_Request( 'POST', '/wporg-two-factor/1.0/provider-status' );
-		$request->set_query_params( array(
-			'user_id'  => self::$privileged_user->ID,
-			'provider' => array( 'Two_Factor_Totp' ),
-			'status'   => 'enable',
-		) );
+		$request->set_query_params(
+			array(
+				'user_id'  => self::$privileged_user->ID,
+				'provider' => array( 'Two_Factor_Totp' ),
+				'status'   => 'enable',
+			)
+		);
 		$response = rest_do_request( $request );
 
 		$this->assertTrue( $response->is_error() );
@@ -202,7 +240,7 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 	 * @covers WordPressdotorg\Two_Factor\deny_application_password_two_factor_changes
 	 * @covers WordPressdotorg\Two_Factor\rest_update_provider_status
 	 */
-	public function test_provider_status_blocks_application_passwords() : void {
+	public function test_provider_status_blocks_application_passwords(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 		$this->assertFalse( Two_Factor_Core::is_user_using_two_factor( self::$privileged_user->ID ) );
 
@@ -210,11 +248,13 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 		$GLOBALS['wp_rest_application_password_uuid'] = 'test-application-password-uuid';
 
 		$request = new WP_REST_Request( 'POST', '/wporg-two-factor/1.0/provider-status' );
-		$request->set_query_params( array(
-			'user_id'  => self::$privileged_user->ID,
-			'provider' => 'Two_Factor_Totp',
-			'status'   => 'enable',
-		) );
+		$request->set_query_params(
+			array(
+				'user_id'  => self::$privileged_user->ID,
+				'provider' => 'Two_Factor_Totp',
+				'status'   => 'enable',
+			)
+		);
 		$response = rest_do_request( $request );
 
 		$this->assertTrue( $response->is_error() );
@@ -234,7 +274,7 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 	 * @covers WordPressdotorg\Two_Factor\deny_application_password_two_factor_changes
 	 * @covers WordPressdotorg\Two_Factor\register_rest_routes
 	 */
-	public function test_generate_svn_password_blocks_application_passwords() : void {
+	public function test_generate_svn_password_blocks_application_passwords(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		// Simulate a request authenticated via an Application Password.
@@ -262,7 +302,7 @@ class Test_WPorg_Two_Factor_Settings_REST_API extends WP_UnitTestCase {
 		Two_Factor_Core::enable_provider_for_user( self::$regular_user->ID, 'Two_Factor_Backup_Codes' );
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/users/' . self::$regular_user->ID );
-		$request->set_query_params( [ 'context' => 'edit' ] );
+		$request->set_query_params( array( 'context' => 'edit' ) );
 		$response = rest_do_request( $request );
 		$data     = rest_get_server()->response_to_data( $response, false );
 

@@ -1,5 +1,12 @@
 <?php
+/**
+ * The TOTP provider, with the secret key encrypted at rest.
+ *
+ * @package WordPressdotorg\Two_Factor
+ */
+
 namespace WordPressdotorg\Two_Factor;
+
 use Two_Factor_Totp;
 use function WordPressdotorg\Two_Factor\{ after_provider_setup, after_provider_deactivated };
 
@@ -46,7 +53,7 @@ class Encrypted_Totp_Provider extends Two_Factor_Totp {
 		$result = parent::delete_user_totp_key( $user_id );
 
 		if ( $result ) {
-			after_provider_deactivated( $user_id, $this );
+			after_provider_deactivated( $user_id );
 		}
 
 		return $result;

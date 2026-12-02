@@ -1,26 +1,49 @@
 <?php
+/**
+ * Tests for the `application_passwords` user field.
+ *
+ * @package WordPressdotorg\Two_Factor
+ */
 
 defined( 'WPINC' ) || die();
 
+/**
+ * Tests the `application_passwords` field added to the user entity.
+ */
 class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
+	/**
+	 * A user who is given elevated privileges by individual tests.
+	 *
+	 * @var WP_User
+	 */
 	protected static WP_User $privileged_user;
+
+	/**
+	 * A user without elevated privileges.
+	 *
+	 * @var WP_User
+	 */
 	protected static WP_User $regular_user;
 
 	/**
 	 * Initialize things when class loads.
+	 *
+	 * @param WP_UnitTest_Factory $factory The factory that creates the fixtures.
 	 */
-	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) : void {
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		self::$privileged_user = $factory->user->create_and_get( array( 'user_login' => 'app_pass_privileged' ) );
-		self::$regular_user   = $factory->user->create_and_get( array(
-			'user_login' => 'app_pass_regular',
-			'role'       => 'contributor',
-		) );
+		self::$regular_user    = $factory->user->create_and_get(
+			array(
+				'user_login' => 'app_pass_regular',
+				'role'       => 'contributor',
+			)
+		);
 	}
 
 	/**
 	 * Clean up application passwords after each test.
 	 */
-	public function tear_down() : void {
+	public function tear_down(): void {
 		WP_Application_Passwords::delete_all_application_passwords( self::$privileged_user->ID );
 		WP_Application_Passwords::delete_all_application_passwords( self::$regular_user->ID );
 
@@ -29,8 +52,13 @@ class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
 
 	/**
 	 * Perform an internal API request.
+	 *
+	 * @param string $method   The HTTP method.
+	 * @param string $endpoint The route to request.
+	 * @param array  $params   Optional. The query parameters. Default empty array.
+	 * @return array
 	 */
-	protected function api_request( string $method, string $endpoint, array $params = [] ) : array {
+	protected function api_request( string $method, string $endpoint, array $params = array() ): array {
 		$request = new WP_REST_Request( $method, $endpoint );
 		$request->set_query_params( $params );
 
@@ -39,9 +67,11 @@ class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The field is an empty array when the user has no application passwords.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\register_user_fields
 	 */
-	public function test_application_passwords_field_returns_empty_array_when_none_exist() : void {
+	public function test_application_passwords_field_returns_empty_array_when_none_exist(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		$actual = $this->api_request(
@@ -55,9 +85,11 @@ class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The field lists the details of an application password.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\register_user_fields
 	 */
-	public function test_application_passwords_field_returns_expected_data() : void {
+	public function test_application_passwords_field_returns_expected_data(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		WP_Application_Passwords::create_new_application_password(
@@ -85,9 +117,11 @@ class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The field lists every application password.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\register_user_fields
 	 */
-	public function test_application_passwords_field_returns_multiple_passwords() : void {
+	public function test_application_passwords_field_returns_multiple_passwords(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		WP_Application_Passwords::create_new_application_password(
@@ -113,9 +147,11 @@ class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The creation date is formatted as ISO 8601.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\register_user_fields
 	 */
-	public function test_application_passwords_field_returns_iso8601_created_date() : void {
+	public function test_application_passwords_field_returns_iso8601_created_date(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		WP_Application_Passwords::create_new_application_password(
@@ -136,9 +172,11 @@ class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The field is only exposed in the edit context.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\register_user_fields
 	 */
-	public function test_application_passwords_field_not_in_view_context() : void {
+	public function test_application_passwords_field_not_in_view_context(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		WP_Application_Passwords::create_new_application_password(
@@ -156,9 +194,11 @@ class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The field leaves out the password hash and other sensitive data.
+	 *
 	 * @covers WordPressdotorg\Two_Factor\register_user_fields
 	 */
-	public function test_application_passwords_field_excludes_sensitive_data() : void {
+	public function test_application_passwords_field_excludes_sensitive_data(): void {
 		wp_set_current_user( self::$privileged_user->ID, self::$privileged_user->user_login );
 
 		WP_Application_Passwords::create_new_application_password(
@@ -172,7 +212,7 @@ class Test_WPorg_Two_Factor_Application_Passwords extends WP_UnitTestCase {
 			array( 'context' => 'edit' )
 		);
 
-		$password = $actual['application_passwords'][0];
+		$password     = $actual['application_passwords'][0];
 		$allowed_keys = array( 'uuid', 'name', 'created', 'last_used', 'last_ip' );
 
 		$this->assertSame( $allowed_keys, array_keys( $password ) );

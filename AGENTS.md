@@ -12,7 +12,7 @@ WordPress.org-specific customizations for the [Two Factor](https://github.com/Wo
 ```
 wporg-two-factor.php               # Main plugin file — hooks, filters, capability logic
 class-encrypted-totp-provider.php  # Extends Two_Factor_Totp with encryption
-class-wporg-webauthn-provider.php  # Extends the WebAuthn provider with caching/filters
+class-wporg-twofactor-provider-webauthn.php  # Extends the WebAuthn provider with caching/filters
 stats.php                          # WordPress.org stats tracking
 revalidation/                      # 2FA session revalidation; API documented in its README.md
 settings/                          # Gutenberg block (npm workspace)
@@ -66,21 +66,23 @@ npm run test:js -- src/tests/password  # A single JS test file or directory
 ```sh
 npm run lint:js                          # ESLint + Prettier; warnings fail too (--max-warnings=0)
 npm run lint:js -w settings -- --fix     # Autofix JS formatting (the root script drops --fix)
-composer run lint -- path/to/file.php    # PHPCS for the files you touched
+composer run lint                        # PHPCS; warnings fail too. Append `-- path/to/file.php` for single files
 composer run format -- path/to/file.php  # PHPCBF; without a path it reformats every file
 ```
 
-PHPCS and stylelint (`npm run lint:css -w settings`) are not run in CI and the existing files have hundreds of violations. Lint the files you change and don't add new violations; don't reformat untouched code.
+PHPCS runs in CI and the whole repository passes it without errors or warnings; keep it that way. Stylelint (`npm run lint:css -w settings`) is not run in CI and the existing files have violations. Lint the styles you change and don't add new violations; don't reformat untouched code.
 
 ## CI
 
-- `lint.yml` (PRs and trunk): `npm run lint:js`.
+- `lint.yml` (PRs and trunk): two parallel jobs, `npm run lint:js` and `composer run lint`. The PHP job runs Composer on the runner and caches `vendor/` by `composer.lock`. Keep both jobs at around 30 seconds.
 - `test.yml` (PRs and trunk): starts wp-env, then `npm test` and `npm run test:js`.
 - `build.yml` (trunk only): builds and force-pushes the result to the `build` branch. Never commit `settings/build/`.
 
 ## Conventions
 
-- **WordPress Coding Standards**, tabs for indentation, text domain `wporg`. `phpcs.xml` customizes the rules.
+- **WordPress Coding Standards**, tabs for indentation, text domain `wporg`. `phpcs.xml` applies the `WordPress` standard without exclusions. Where a sniff is wrong about a line, use `phpcs:ignore` with the sniff code and the reason, never a ruleset exclusion.
+- **Hooks** go directly below the function they hook, without a blank line in between: the closing `}`, then `add_action()` / `add_filter()`.
+- **Closures** are `static function` unless they use `$this`.
 - **PR titles** read `Component: What changed`, e.g. `Settings: Require a string provider on the provider-status endpoint`.
 - **PHP tests** are `tests/**/test-*.php`, extend `WP_UnitTestCase`, and run as multisite (`phpunit.xml.dist` sets `WP_TESTS_MULTISITE`, whatever the tests site is installed as). This is a security plugin: cover the testable code, and mark what isn't worth testing with `@codeCoverageIgnore`.
 - **JS tests** are `settings/src/tests/**/*.test.js`.
