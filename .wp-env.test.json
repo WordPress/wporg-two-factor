@@ -12,10 +12,6 @@
 		"wp-content/mu-plugins": "./.wp-env/mu-plugins",
 		"wp-content/mu-plugins/pub": "WordPress/wporg-mu-plugins#build"
 	},
-	"config": {
-		"WP_DEBUG": false,
-		"SCRIPT_DEBUG": false
-	},
 	"lifecycleScripts": {
 		"afterStart": "./.wp-env/after-start-test.sh"
 	}
