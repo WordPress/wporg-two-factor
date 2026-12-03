@@ -75,7 +75,7 @@ PHPCS runs in CI and the whole repository passes it without errors or warnings; 
 ## CI
 
 - `lint.yml` (PRs and trunk): two parallel jobs, `npm run lint:js` and `composer run lint`. The PHP job runs Composer on the runner and caches `vendor/` by `composer.lock`. Keep both jobs at around 30 seconds.
-- `test.yml` (PRs and trunk): starts wp-env, then `npm test` and `npm run test:js`.
+- `test.yml` (PRs and trunk): two parallel jobs. The PHP job skips wp-env, since starting it takes minutes: it runs `composer test` on the runner's PHP and MySQL, against WordPress, the wordpress-develop test suite, two-factor, the WebAuthn provider and wporg-mu-plugins, laid out where wp-env mounts them. Its tests config matches wp-env's tests site (`WP_ENVIRONMENT_TYPE` is `local`, `WP_DEBUG` is off). The JS job restores `node_modules` from a cache keyed by `.nvmrc` and `package-lock.json` and runs `npm run test:js`. Keep the workflow under a minute.
 - `build.yml` (trunk only): builds and force-pushes the result to the `build` branch. Never commit `settings/build/`.
 
 ## Conventions
