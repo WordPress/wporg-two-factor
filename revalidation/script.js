@@ -210,13 +210,14 @@ window.wp = window.wp || {};
 			return;
 		}
 
-		revalidateModal.close();
-		revalidateModal.remove();
-		revalidateModal = false;
-
-		// Import and reset.
+		// Import and reset, before closing the dialog runs its close listener.
+		const modal           = revalidateModal;
 		const theTriggerEvent = triggerEvent;
-		triggerEvent = false;
+		revalidateModal = false;
+		triggerEvent    = false;
+
+		modal.close();
+		modal.remove();
 
 		// Maybe remove the revalidate URL from the last target.
 		if ( theTriggerEvent?.target ) {
