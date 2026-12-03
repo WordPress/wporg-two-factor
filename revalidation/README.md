@@ -30,6 +30,8 @@ Returns a revalidate_2fa link, which will redirect to the specified `$redirect_t
 
 Returns `get_url( $redirect_to )` but also calls `enqueue_assets()` to enqueue a JS revalidation modal that will trigger client-side to provide a better user-experience.
 
+After the modal completes, the script continues straight to `$redirect_to` when it is on the current site or an https wordpress.org address. Any other `$redirect_to` is left to the redirect that `get_url()` does on the server.
+
 ## Attributes
 Two Data attributes are also able to trigger 2FA revalidation modals IF `get_js_url()` has been used or `enqueue_assets()` has been called.
 

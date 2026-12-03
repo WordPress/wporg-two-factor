@@ -4,6 +4,9 @@ window.wp = window.wp || {};
 	let revalidateModal = false;
 	let triggerEvent = false
 
+	// The two-factor page is always on the site that printed these settings.
+	const revalidationOrigin = new URL( settings.url, window.location.href ).origin;
+
 	// Returns the expiry time of the sudo cookie.
 	const getRevalidateExpiry = function() {
 		const sudoCookieValue = document.cookie.split( /;\s*/ ).filter(
@@ -27,9 +30,39 @@ window.wp = window.wp || {};
 		return ! getRevalidateExpiry();
 	};
 
-	// Does the provided URL look like a revalidation url?
+	// Is the provided URL this site's revalidation url?
 	const urlLooksLikeRevalidationURL = function( url ) {
-		return url && url.includes( 'wp-login.php' ) && url.includes( 'action=revalidate_2fa' );
+		try {
+			const parsed = new URL( url, window.location.href );
+
+			return (
+				parsed.origin === revalidationOrigin &&
+				parsed.pathname.endsWith( '/wp-login.php' ) &&
+				'revalidate_2fa' === parsed.searchParams.get( 'action' )
+			);
+		} catch {
+			return false;
+		}
+	};
+
+	// Returns the address to continue to, if it is on this site or an https wordpress.org one.
+	const getContinueURL = function( url ) {
+		if ( ! url ) {
+			return false;
+		}
+
+		let parsed;
+		try {
+			parsed = new URL( decodeURIComponent( url ), window.location.href );
+		} catch {
+			return false;
+		}
+
+		const isThisSite     = parsed.origin === window.location.origin;
+		const isWordPressOrg = 'https:' === parsed.protocol &&
+			( 'wordpress.org' === parsed.hostname || parsed.hostname.endsWith( '.wordpress.org' ) );
+
+		return ( isThisSite || isWordPressOrg ) ? parsed.href : false;
 	};
 
 	// Display a modal dialog asking to revalidate.
@@ -117,8 +150,8 @@ window.wp = window.wp || {};
 			return false;
 		}
 
-		const href     = new URL( linkUrl );
-		const redirect = decodeURIComponent( href.searchParams.get( 'redirect_to' ) );
+		const href     = new URL( linkUrl, window.location.href );
+		const redirect = getContinueURL( href.searchParams.get( 'redirect_to' ) );
 
 		if ( ! redirect ) {
 			return false;
@@ -149,7 +182,15 @@ window.wp = window.wp || {};
 
 	// Wait for the revalidation to complete.
 	const messageHandler = function( event ) {
-		if ( event?.data?.type !== 'reValidationComplete' ) {
+		const frame = revalidateModal ? revalidateModal.querySelector( 'iframe' ) : null;
+
+		// Only the two-factor page in the dialog can report that it is done.
+		if (
+			event?.data?.type !== 'reValidationComplete' ||
+			! frame?.contentWindow ||
+			event.source !== frame.contentWindow ||
+			event.origin !== revalidationOrigin
+		) {
 			return;
 		}
 
@@ -204,6 +245,11 @@ window.wp = window.wp || {};
 	 */
 	document.querySelectorAll( 'a[href*="action=revalidate_2fa"], [data-2fa-required]' ).forEach(
 		(el) => {
+			// A link that only resembles a revalidation link is left to work like any other link.
+			if ( ! ( '2faRequired' in el.dataset ) && ! urlLooksLikeRevalidationURL( el.href ) ) {
+				return;
+			}
+
 			if ( 'form' in el && el.form ) {
 				el.form.addEventListener( 'submit', maybeRevalidateOnLinkNavigate );
 			} else if ( 'FORM' == el.tagName.toUpperCase() ) {
