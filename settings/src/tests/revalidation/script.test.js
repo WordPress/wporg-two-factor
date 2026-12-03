@@ -4,6 +4,11 @@
 const SITE = window.location.origin;
 const REVALIDATE_URL = `${ SITE }/wp-login.php?action=revalidate_2fa`;
 
+/**
+ * Runs the script against the current document, as a page that enqueues it would.
+ *
+ * @return {Promise<Object>} The functions the script exports.
+ */
 const loadScript = async () => {
 	vi.resetModules();
 	globalThis.wporgTwoFactorRevalidation = {
@@ -17,6 +22,13 @@ const loadScript = async () => {
 	return window.wp.wporg2faRevalidation;
 };
 
+/**
+ * Adds an element to the page.
+ *
+ * @param {string} tagName    The element's tag name.
+ * @param {Object} attributes The element's attributes.
+ * @return {HTMLElement} The element.
+ */
 const addElement = ( tagName, attributes ) => {
 	const element = document.createElement( tagName );
 	Object.entries( attributes ).forEach( ( [ name, value ] ) =>
@@ -49,6 +61,12 @@ describe( 'revalidation script', () => {
 	} );
 
 	describe( 'maybeRemoveRevalidateURL', () => {
+		/**
+		 * Builds this site's revalidation URL for a target, as `get_url()` does.
+		 *
+		 * @param {string} target The address to continue to.
+		 * @return {string} The revalidation URL.
+		 */
 		const withTarget = ( target ) =>
 			`${ REVALIDATE_URL }&redirect_to=${ encodeURIComponent( target ) }`;
 
@@ -57,7 +75,7 @@ describe( 'revalidation script', () => {
 				`${ SITE }/plugins/wp-json/confirm/?_wpnonce=abc`,
 				`${ SITE }/plugins/wp-json/confirm/?_wpnonce=abc`,
 			],
-			[ '/themes/upload/?step=2', `${ SITE }/themes/upload/?step=2` ],
+			[ '/themes/upload/?step=2&q=a%26b', `${ SITE }/themes/upload/?step=2&q=a%26b` ],
 			[ 'https://profiles.wordpress.org/tester/', 'https://profiles.wordpress.org/tester/' ],
 		] )( 'continues to %p', async ( target, expected ) => {
 			const { maybeRemoveRevalidateURL } = await loadScript();

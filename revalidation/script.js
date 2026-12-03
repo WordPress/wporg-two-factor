@@ -45,7 +45,12 @@ window.wp = window.wp || {};
 		}
 	};
 
-	// Returns the address to continue to, if it is on this site or an https wordpress.org one.
+	/**
+	 * Returns the address to continue to, if it is on this site or an https wordpress.org one.
+	 *
+	 * @param {string|null} url The address, absolute or relative to this page.
+	 * @return {string|false} The full address, or false when the script should not continue to it.
+	 */
 	const getContinueURL = function( url ) {
 		if ( ! url ) {
 			return false;
@@ -53,7 +58,7 @@ window.wp = window.wp || {};
 
 		let parsed;
 		try {
-			parsed = new URL( decodeURIComponent( url ), window.location.href );
+			parsed = new URL( url, window.location.href );
 		} catch {
 			return false;
 		}
