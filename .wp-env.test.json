@@ -1,0 +1,18 @@
+{
+	"core": "https://wordpress.org/latest.zip",
+	"phpVersion": "8.4",
+	"port": 8889,
+	"testsEnvironment": false,
+	"plugins": [
+		"WordPress/two-factor",
+		"https://downloads.wordpress.org/plugin/two-factor-provider-webauthn.latest-stable.zip",
+		"."
+	],
+	"mappings": {
+		"wp-content/mu-plugins": "./.wp-env/mu-plugins",
+		"wp-content/mu-plugins/pub": "WordPress/wporg-mu-plugins#build"
+	},
+	"lifecycleScripts": {
+		"afterStart": "./.wp-env/after-start-test.sh"
+	}
+}
