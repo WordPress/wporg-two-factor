@@ -93,7 +93,7 @@ PHPCS runs in CI and the whole repository passes it without errors or warnings; 
 
 ## Gotchas
 
-- **Ports 8888 and 8889 are fixed.** To run a second checkout alongside, start it with `WP_ENV_PORT=8890 npx wp-env start` and `WP_ENV_PORT=8891 npm run test:env start`, and keep `WP_ENV_PORT=8891` set for `npm test`.
+- **Ports 8888 and 8889 are fixed.** To run a second checkout alongside, start it with `WP_ENV_PORT=8890 npx wp-env start` and `WP_ENV_PORT=8891 npm run test:env start`, and keep `WP_ENV_PORT=8891` set for `npm test`. Local overrides go in `.wp-env.override.json` for the dev site and `.wp-env.test.override.json` for the tests site.
 - **The block is registered from `settings/build/`.** Without a build there is no settings UI, and `render.php` and `block.json` are copied by the build, so edits to them need a rebuild (or `npm run start --workspaces`) too.
 - **Don't run `npm run format -w settings`.** It wraps at Prettier's default 80 columns and rewrites most of `settings/`; the 100-column width lives only in `eslint.config.js`. Use `npm run lint:js -w settings -- --fix`.
 - **JS tests run on Vitest, not Jest.** `wp-scripts test-unit-js` picks up `vitest.config.mjs`. Use `vi.mock()` / `vi.fn()`; `jest` is undefined. `describe`, `it`, `expect` and `vi` are globals, so there's no need to import them.
