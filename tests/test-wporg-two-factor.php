@@ -5,7 +5,7 @@
  * @package WordPressdotorg\Two_Factor
  */
 
-use function WordPressdotorg\Two_Factor\{ user_requires_2fa, has_ordinary_provider, after_provider_deactivated };
+use function WordPressdotorg\Two_Factor\{ user_requires_2fa, has_ordinary_provider, after_provider_deactivated, get_backup_codes_notice, replace_backup_codes_admin_notice, add_backup_codes_header_notice };
 use function WordPressdotorg\MU_Plugins\Encryption\{ generate_encryption_key };
 
 defined( 'WPINC' ) || die();
@@ -456,5 +456,84 @@ class Test_WPorg_Two_Factor extends WP_UnitTestCase {
 		$meta_value = get_user_meta( self::$regular_user->ID, Two_Factor_Totp::SECRET_META_KEY, true );
 		$this->assertNotSame( $totp_key, $meta_value );
 		$this->assertTrue( wporg_is_encrypted( $meta_value ) );
+	}
+
+	/**
+	 * Give the user a primary provider and the given number of backup codes.
+	 *
+	 * @param WP_User $user   The user.
+	 * @param int     $number How many backup codes to give them.
+	 */
+	protected function set_backup_codes_for_user( WP_User $user, int $number ): void {
+		self::enable_2fa_for_user( $user->ID );
+		Two_Factor_Backup_Codes::get_instance()->generate_codes( $user, array( 'number' => $number ) );
+		Two_Factor_Core::enable_provider_for_user( $user->ID, 'Two_Factor_Backup_Codes' );
+	}
+
+	/**
+	 * Test that the backup codes notice links to the custom settings UI.
+	 *
+	 * @covers WordPressdotorg\Two_Factor\get_backup_codes_notice
+	 */
+	public function test_backup_codes_notice_links_to_custom_ui(): void {
+		$this->set_backup_codes_for_user( self::$regular_user, 0 );
+		$notice = get_backup_codes_notice( self::$regular_user );
+		$this->assertStringContainsString( 'out of backup codes', $notice );
+		$this->assertStringContainsString( 'href="https://profiles.wordpress.org/regular_user/profile/edit/group/3/?screen=backup-codes"', $notice );
+		$this->assertStringNotContainsString( 'profile.php', $notice );
+
+		$this->set_backup_codes_for_user( self::$regular_user, 2 );
+		$notice = get_backup_codes_notice( self::$regular_user );
+		$this->assertStringContainsString( 'only have 2 backup codes left', $notice );
+		$this->assertStringContainsString( '?screen=backup-codes', $notice );
+	}
+
+	/**
+	 * Test that there is no backup codes notice for users with enough codes, or none enabled.
+	 *
+	 * @covers WordPressdotorg\Two_Factor\get_backup_codes_notice
+	 */
+	public function test_no_backup_codes_notice_when_not_needed(): void {
+		$this->assertSame( '', get_backup_codes_notice( self::$regular_user ) );
+		$this->assertSame( '', get_backup_codes_notice( new WP_User( 0 ) ) );
+
+		$this->set_backup_codes_for_user( self::$regular_user, 3 );
+		$this->assertSame( '', get_backup_codes_notice( self::$regular_user ) );
+	}
+
+	/**
+	 * Test that the Two Factor plugin's backup codes notice is replaced with ours.
+	 *
+	 * @covers WordPressdotorg\Two_Factor\replace_backup_codes_admin_notice
+	 */
+	public function test_backup_codes_admin_notice_replaced(): void {
+		$upstream_callback = array( Two_Factor_Backup_Codes::get_instance(), 'admin_notices' );
+		$this->assertNotFalse( has_action( 'admin_notices', $upstream_callback ) );
+
+		$this->set_backup_codes_for_user( self::$regular_user, 0 );
+		wp_set_current_user( self::$regular_user->ID );
+
+		ob_start();
+		do_action( 'admin_notices' );
+		$output = ob_get_clean();
+
+		$this->assertFalse( has_action( 'admin_notices', $upstream_callback ) );
+		$this->assertStringContainsString( '?screen=backup-codes', $output );
+		$this->assertStringNotContainsString( 'profile.php', $output );
+	}
+
+	/**
+	 * Test that the backup codes notice is prepended to the global header alerts.
+	 *
+	 * @covers WordPressdotorg\Two_Factor\add_backup_codes_header_notice
+	 */
+	public function test_backup_codes_header_notice_prepended(): void {
+		wp_set_current_user( self::$regular_user->ID );
+		$this->assertSame( 'existing', add_backup_codes_header_notice( 'existing' ) );
+
+		$this->set_backup_codes_for_user( self::$regular_user, 0 );
+		$markup = add_backup_codes_header_notice( 'existing' );
+		$this->assertStringStartsWith( 'You are out of backup codes.', $markup );
+		$this->assertStringEndsWith( 'existing', $markup );
 	}
 }
