@@ -82,6 +82,17 @@ window.wp = window.wp || {};
 		revalidateModal = document.createElement( 'dialog' );
 		revalidateModal.className = 'wporg-2fa-revalidate-modal';
 
+		// A dismissed dialog goes away, along with the action that was waiting for it.
+		const modal = revalidateModal;
+		modal.addEventListener( 'close', function() {
+			modal.remove();
+
+			if ( revalidateModal === modal ) {
+				revalidateModal = false;
+				triggerEvent    = false;
+			}
+		} );
+
 		const heading = document.createElement( 'h1' );
 		heading.textContent = settings.l10n.title;
 		revalidateModal.appendChild( heading );
@@ -187,9 +198,9 @@ window.wp = window.wp || {};
 
 	// Wait for the revalidation to complete.
 	const messageHandler = function( event ) {
-		const frame = revalidateModal ? revalidateModal.querySelector( 'iframe' ) : null;
+		const frame = revalidateModal?.open ? revalidateModal.querySelector( 'iframe' ) : null;
 
-		// Only the two-factor page in the dialog can report that it is done.
+		// Only the two-factor page in the open dialog can report that it is done.
 		if (
 			event?.data?.type !== 'reValidationComplete' ||
 			! frame?.contentWindow ||
@@ -201,6 +212,7 @@ window.wp = window.wp || {};
 
 		revalidateModal.close();
 		revalidateModal.remove();
+		revalidateModal = false;
 
 		// Import and reset.
 		const theTriggerEvent = triggerEvent;
