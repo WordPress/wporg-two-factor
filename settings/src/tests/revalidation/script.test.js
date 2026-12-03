@@ -136,7 +136,7 @@ describe( 'revalidation script', () => {
 		expect( document.querySelector( 'dialog' ) ).toBeNull();
 	} );
 
-	it( 'ignores a completion message that does not come from its dialog', async () => {
+	it( 'ignores a completion message while no dialog is open', async () => {
 		const { messageHandler } = await loadScript();
 		const completed = vi.fn();
 		window.addEventListener( 'reValidationComplete', completed );

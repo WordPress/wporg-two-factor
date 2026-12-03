@@ -30,7 +30,12 @@ window.wp = window.wp || {};
 		return ! getRevalidateExpiry();
 	};
 
-	// Is the provided URL this site's revalidation url?
+	/**
+	 * Is the provided URL this site's revalidation url?
+	 *
+	 * @param {string} url The address, absolute or relative to this page.
+	 * @return {boolean} Whether it is.
+	 */
 	const urlLooksLikeRevalidationURL = function( url ) {
 		try {
 			const parsed = new URL( url, window.location.href );
