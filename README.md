@@ -13,7 +13,7 @@ WordPress.org-specific customizations for the Two Factor plugin
 
 ## Testing
 
-PHP unit tests can be run with `npm test`. `composer run coverage` will generate a coverage report.
+PHP unit tests run in their own wp-env site: start it with `npm run test:env start`, then run `npm test`. For a coverage report, start it with `npm run test:env start -- --xdebug=coverage`.
 
 JavaScript unit tests can be run with `npm run test:js`.
 

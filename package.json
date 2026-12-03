@@ -8,7 +8,8 @@
   "private": true,
   "scripts": {
     "wp-env": "wp-env",
-    "test": "wp-env run tests-cli --env-cwd=\"wp-content/plugins/$(basename \"$(pwd -P)\")\" vendor/bin/phpunit",
+    "test": "wp-env --config=.wp-env.test.json run cli --env-cwd=\"wp-content/plugins/$(basename \"$(pwd -P)\")\" vendor/bin/phpunit",
+    "test:env": "wp-env --config=.wp-env.test.json",
     "test:js": "npm run test:unit -w settings",
     "lint:js": "npm run lint:js -w settings"
   },

@@ -18,9 +18,5 @@
 	"lifecycleScripts": {
 		"afterStart": "./.wp-env/after-start.sh"
 	},
-	"env": {
-		"tests": {
-			"multisite": false
-		}
-	}
+	"testsEnvironment": false
 }

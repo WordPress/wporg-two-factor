@@ -107,7 +107,7 @@ jobs:
       run: |
         sed \
           -e "s:^define( 'ABSPATH'.*:define( 'ABSPATH', '$GITHUB_WORKSPACE/wordpress/' );:" \
-          -e "s/^define( 'WP_DEBUG', true );/define( 'WP_DEBUG', false );\ndefine( 'WP_ENVIRONMENT_TYPE', 'local' );/" \
+          -e "s/^define( 'WP_DEBUG', true );/&\ndefine( 'SCRIPT_DEBUG', true );\ndefine( 'WP_ENVIRONMENT_TYPE', 'local' );/" \
           -e "s/youremptytestdbnamehere/wordpress_test/" \
           -e "s/yourusernamehere/root/" \
           -e "s/yourpasswordhere/root/" \

@@ -26,8 +26,10 @@ tests/
   bootstrap.php                              # Loads the plugin and its dependencies, mocks w.org functions
   test-wporg-two-factor.php                  # PHP tests for the main plugin
   settings/                                  # PHP tests for the REST API and application passwords
-.wp-env.json                                 # Multisite dev site, single-site tests site
-.wp-env/after-start.sh                       # composer install in both containers, activates plugins and theme
+.wp-env.json                                 # Multisite dev site
+.wp-env.test.json                            # Single-site tests site, with only what PHPUnit loads
+.wp-env/after-start.sh                       # Activates the dev site's plugins and theme
+.wp-env/after-start-test.sh                  # composer install in the tests site
 .wp-env/mu-plugins/mu-plugin.php             # Mimics w.org locally
 ```
 
@@ -45,7 +47,8 @@ tests/
 npm install                      # Root and settings/ workspace dependencies
 npm run build --workspaces       # Build the block into settings/build/
 npm run start --workspaces       # Rebuild on change
-npx wp-env start                 # Dev: http://localhost:8888, tests: http://localhost:8889
+npx wp-env start                 # Dev site: http://localhost:8888
+npm run test:env start           # Tests site: http://localhost:8889
 ```
 
 Settings UI: `http://localhost:8888/users/admin/edit/account/` (log in as `admin` / `password`).
@@ -55,7 +58,7 @@ Onboarding: `http://localhost:8888/users/<login>/profile/security/`, for a user 
 ### Tests
 
 ```sh
-npm test                               # PHPUnit in the tests-cli container; needs wp-env running
+npm test                               # PHPUnit in the tests site; needs `npm run test:env start`
 npm test -- --filter test_name         # A single PHP test
 npm run test:js                        # Vitest; no Docker needed
 npm run test:js -- src/tests/password  # A single JS test file or directory
@@ -75,7 +78,7 @@ PHPCS runs in CI and the whole repository passes it without errors or warnings; 
 ## CI
 
 - `lint.yml` (PRs and trunk): two parallel jobs, `npm run lint:js` and `composer run lint`. The PHP job runs Composer on the runner and caches `vendor/` by `composer.lock`. Keep both jobs at around 30 seconds.
-- `test.yml` (PRs and trunk): two parallel jobs. The PHP job skips wp-env, since starting it takes minutes: it runs `composer test` on the runner's PHP and MySQL, against WordPress, the wordpress-develop test suite, two-factor, the WebAuthn provider and wporg-mu-plugins, laid out where wp-env mounts them. Its tests config matches wp-env's tests site (`WP_ENVIRONMENT_TYPE` is `local`, `WP_DEBUG` is off). The JS job restores `node_modules` from a cache keyed by `.nvmrc` and `package-lock.json` and runs `npm run test:js`. Keep the workflow under a minute.
+- `test.yml` (PRs and trunk): two parallel jobs. The PHP job skips wp-env, since starting it takes minutes: it runs `composer test` on the runner's PHP and MySQL, against WordPress, the wordpress-develop test suite, two-factor, the WebAuthn provider and wporg-mu-plugins, laid out where wp-env mounts them. Its tests config matches wp-env's tests site (`WP_ENVIRONMENT_TYPE` is `local`, `WP_DEBUG` and `SCRIPT_DEBUG` are on). The JS job restores `node_modules` from a cache keyed by `.nvmrc` and `package-lock.json` and runs `npm run test:js`. Keep the workflow under a minute.
 - `build.yml` (trunk only): builds and force-pushes the result to the `build` branch. Never commit `settings/build/`.
 
 ## Conventions
@@ -90,7 +93,7 @@ PHPCS runs in CI and the whole repository passes it without errors or warnings; 
 
 ## Gotchas
 
-- **Ports 8888 and 8889 are fixed.** To run a second checkout alongside, start it with `WP_ENV_PORT=8890 WP_ENV_TESTS_PORT=8891 npx wp-env start` and keep those variables set for `npm test`.
+- **Ports 8888 and 8889 are fixed.** To run a second checkout alongside, start it with `WP_ENV_PORT=8890 npx wp-env start` and `WP_ENV_PORT=8891 npm run test:env start`, and keep `WP_ENV_PORT=8891` set for `npm test`. Local overrides go in `.wp-env.override.json` for the dev site and `.wp-env.test.override.json` for the tests site.
 - **The block is registered from `settings/build/`.** Without a build there is no settings UI, and `render.php` and `block.json` are copied by the build, so edits to them need a rebuild (or `npm run start --workspaces`) too.
 - **Don't run `npm run format -w settings`.** It wraps at Prettier's default 80 columns and rewrites most of `settings/`; the 100-column width lives only in `eslint.config.js`. Use `npm run lint:js -w settings -- --fix`.
 - **JS tests run on Vitest, not Jest.** `wp-scripts test-unit-js` picks up `vitest.config.mjs`. Use `vi.mock()` / `vi.fn()`; `jest` is undefined. `describe`, `it`, `expect` and `vi` are globals, so there's no need to import them.
@@ -100,5 +103,5 @@ PHPCS runs in CI and the whole repository passes it without errors or warnings; 
 - **The dev site enables the `Two_Factor_Dummy` provider** for convenience: turn it on for a user with `Two_Factor_Core::enable_provider_for_user()`, then pick "Use Dummy Method" at the login prompt. It is not available in PHPUnit or production.
 - **The dev site stands in for w.org in `.wp-env/mu-plugins/mu-plugin.php`:** encryption keys for the TOTP secret, an http origin for security keys, and the onboarding route, whose template lives in the profiles theme. The keys, the origin and the dummy provider are skipped in PHPUnit.
 - **Run `npm install` before `wp-env start`.** The Two Factor checkout is unbuilt, so `.wp-env.json` maps the QR code script the authenticator screen needs from `node_modules/qrcode-generator`.
-- **`vendor/` is installed by wp-env.** `after-start.sh` runs `composer install` inside the containers, which also creates `vendor/` on the host. `composer run` on the host needs PHP and that directory.
+- **`vendor/` is installed by the tests site.** `after-start-test.sh` runs `composer install` inside its container, which also creates `vendor/` on the host. The dev site doesn't need it. `composer run` on the host needs PHP and that directory.
 - **The plugin does not run on its own.** `.wp-env.json` pulls in Two Factor, the WebAuthn provider, bbPress, `wporg-mu-plugins` and the `wporg-support-2024` theme. The settings UI renders on bbPress's user edit screen, so it needs bbPress and the theme active.
