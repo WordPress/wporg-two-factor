@@ -54,13 +54,14 @@ export default function TOTP( { onSuccess } ) {
 function Setup( { setSuccess } ) {
 	const {
 		user: { userRecord },
+		error,
+		setError,
 	} = useContext( GlobalContext );
 	const {
 		record: { id: userId },
 	} = userRecord;
 	const [ secretKey, setSecretKey ] = useState( '' );
 	const [ qrCodeUrl, setQrCodeUrl ] = useState( '' );
-	const [ error, setError ] = useState( '' );
 	const [ setupMethod, setSetupMethod ] = useState( 'qr-code' );
 	const [ inputs, setInputs ] = useState( Array( 6 ).fill( '' ) );
 	const [ statusWaiting, setStatusWaiting ] = useState( false );
@@ -106,7 +107,7 @@ function Setup( { setSuccess } ) {
 
 				return '';
 			} catch ( enableError ) {
-				return enableError.message;
+				return enableError;
 			} finally {
 				setStatusWaiting( false );
 			}
@@ -130,19 +131,19 @@ function Setup( { setSuccess } ) {
 		autoSubmittedCode.current = code;
 		submittedWhileWaiting.current = false;
 
-		enable( code ).then( ( message ) => {
-			if ( ! message ) {
+		enable( code ).then( ( enableError ) => {
+			if ( ! enableError ) {
 				return;
 			}
 
 			if ( submittedWhileWaiting.current ) {
-				setError( message );
+				setError( enableError );
 			} else if ( code === autoSubmittedCode.current ) {
 				// The result is dropped if the code was edited while it was being checked.
-				setAutoSubmitResult( { code, message } );
+				setAutoSubmitResult( { code, error: enableError } );
 			}
 		} );
-	}, [ code, secretKey, enable ] );
+	}, [ code, secretKey, enable, setError ] );
 
 	// Enable TOTP when button clicked.
 	const handleEnable = useCallback(
@@ -159,14 +160,14 @@ function Setup( { setSuccess } ) {
 
 			// The code was already tried automatically, so show that result instead of sending it again.
 			if ( autoSubmitResult?.code === code ) {
-				setError( autoSubmitResult.message );
+				setError( autoSubmitResult.error );
 				setAutoSubmitResult( null );
 				return;
 			}
 
 			setError( await enable( code ) );
 		},
-		[ statusWaiting, autoSubmitResult, code, enable ]
+		[ statusWaiting, autoSubmitResult, code, enable, setError ]
 	);
 
 	const hint =
@@ -349,7 +350,7 @@ function SetupForm( {
 		<div className="wporg-2fa__setup-form-container">
 			{ error && (
 				<Notice status="error" isDismissible={ false } className="is-shown">
-					<Icon icon={ closeSmall } /> { error }
+					<Icon icon={ closeSmall } /> { error.message ?? error }
 				</Notice>
 			) }
 
@@ -397,8 +398,9 @@ function Manage() {
 	const {
 		user: { userRecord },
 		setGlobalNotice,
+		error,
+		setError,
 	} = useContext( GlobalContext );
-	const [ error, setError ] = useState( '' );
 	const [ disabling, setDisabling ] = useState( false );
 	const [ confirmingDisable, setConfirmingDisable ] = useState( false );
 
@@ -434,12 +436,12 @@ function Manage() {
 				setGlobalNotice( 'Successfully disabled your two-factor app.' );
 			} catch ( handleDisableError ) {
 				hideConfirmDisableModal();
-				setError( handleDisableError.message );
+				setError( handleDisableError );
 			} finally {
 				setDisabling( false );
 			}
 		},
-		[ hideConfirmDisableModal, setGlobalNotice, userRecord ]
+		[ hideConfirmDisableModal, setError, setGlobalNotice, userRecord ]
 	);
 
 	return (
@@ -475,13 +477,12 @@ function Manage() {
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					<Icon icon={ closeSmall } />
-					{ error }
+					{ error.message ?? error }
 				</Notice>
 			) }
 
 			{ confirmingDisable && (
 				<ConfirmDisableApp
-					error={ error }
 					disabling={ disabling }
 					onClose={ hideConfirmDisableModal }
 					onConfirm={ handleDisable }

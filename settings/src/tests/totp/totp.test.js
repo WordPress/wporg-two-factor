@@ -7,6 +7,7 @@ import { render, fireEvent, waitFor, act } from '@testing-library/react';
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
+import { useState } from '@wordpress/element';
 
 /**
  * Local dependencies
@@ -34,6 +35,18 @@ const enterCode = ( container, code ) => {
 	} );
 };
 
+function TestTOTP( { onSuccess } ) {
+	const [ error, setError ] = useState( '' );
+
+	mockGlobalContext( {
+		user: { totpEnabled: false, userRecord: { record: { id: 1 } } },
+		error,
+		setError,
+	} );
+
+	return <TOTP onSuccess={ onSuccess } />;
+}
+
 const renderSetup = async ( totpResponse ) => {
 	apiFetch.mockImplementation( ( { path } ) =>
 		path.startsWith( '/wporg-two-factor/1.0/totp-setup' )
@@ -41,7 +54,7 @@ const renderSetup = async ( totpResponse ) => {
 			: totpResponse()
 	);
 
-	const view = render( <TOTP onSuccess={ vi.fn() } /> );
+	const view = render( <TestTOTP onSuccess={ vi.fn() } /> );
 
 	await waitFor( () => expect( view.container.querySelector( 'svg' ) ).not.toBeNull() );
 
