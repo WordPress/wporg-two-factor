@@ -26,9 +26,10 @@ import Success from '../success';
 export default function RegisterKey( { onSuccess, onCancel } ) {
 	const {
 		user: { userRecord },
+		error,
+		setError,
 	} = useContext( GlobalContext );
 	const record = userRecord.record;
-	const [ error, setError ] = useState( false );
 	const [ keyName, setKeyName ] = useState( '' );
 	const [ step, setStep ] = useState( 'input' );
 	const [ registerCeremonyActive, setRegisterCeremonyActive ] = useState( false );
@@ -37,6 +38,7 @@ export default function RegisterKey( { onSuccess, onCancel } ) {
 		async ( event ) => {
 			try {
 				event.preventDefault();
+				setError( '' );
 				setRegisterCeremonyActive( true );
 
 				const nonce = record[ '2fa_webauthn_register_nonce' ];
@@ -74,14 +76,14 @@ export default function RegisterKey( { onSuccess, onCancel } ) {
 			} catch ( exception ) {
 				// Ignore exceptions thrown by the browser when the user cancels adding the key
 				if ( 'NotAllowedError' !== exception?.name ) {
-					setError( exception?.message || exception?.responseJSON?.data || exception );
+					setError( exception?.responseJSON?.data || exception );
 				}
 				setStep( 'input' );
 			} finally {
 				setRegisterCeremonyActive( false );
 			}
 		},
-		[ keyName, record, userRecord ]
+		[ keyName, record, setError, userRecord ]
 	);
 
 	if ( 'waiting' === step ) {
@@ -126,7 +128,7 @@ export default function RegisterKey( { onSuccess, onCancel } ) {
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					<Icon icon={ closeSmall } />
-					{ error }
+					{ error.message ?? error }
 				</Notice>
 			) }
 		</form>
