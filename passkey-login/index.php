@@ -724,7 +724,7 @@ function after_two_factor_authentication( $user, $provider ) {
 		 * Fires after a user logged in with a passkey.
 		 *
 		 * @param \WP_User $user    The user.
-		 * @param string  $factors What stood next to the key: `verification` by the key, or the `password`.
+		 * @param string   $factors What stood next to the key: `verification` by the key, or the `password`.
 		 */
 		do_action( 'wporg_two_factor_passkey_login', $user, $state['factors'] );
 
@@ -761,10 +761,11 @@ add_action( 'wp_logout', __NAMESPACE__ . '\after_logout' );
  *
  * The browser says so in the `credProps` extension. Nothing about it is stored on the server.
  *
- * @param int $user_id The user the key was registered for.
+ * @param int                  $user_id  The user a provider was set up for.
+ * @param \Two_Factor_Provider $provider The provider.
  */
-function after_key_registered( $user_id ) {
-	if ( get_current_user_id() !== $user_id ) {
+function after_key_registered( $user_id, $provider ) {
+	if ( ! $provider instanceof WebAuthn_Provider || get_current_user_id() !== $user_id ) {
 		return;
 	}
 
@@ -774,19 +775,22 @@ function after_key_registered( $user_id ) {
 		set_cookie( HINT_COOKIE, '1', YEAR_IN_SECONDS );
 	}
 }
+add_action( 'wporg_two_factor_provider_setup', __NAMESPACE__ . '\after_key_registered', 10, 2 );
 
 /**
  * Forget this browser's passkey when its user has no keys left.
  *
- * @param int $user_id The user whose key was deleted.
+ * @param int                       $user_id  The user a provider was deactivated for.
+ * @param \Two_Factor_Provider|null $provider The provider.
  */
-function after_key_deleted( $user_id ) {
-	$user = get_userdata( $user_id );
+function after_key_deleted( $user_id, $provider ) {
+	$user = $provider instanceof WebAuthn_Provider ? get_userdata( $user_id ) : false;
 
 	if ( $user && get_current_user_id() === $user->ID && ! WebAuthn_Credential_Store::get_user_keys( $user ) ) {
 		set_cookie( HINT_COOKIE, '', -YEAR_IN_SECONDS );
 	}
 }
+add_action( 'wporg_two_factor_provider_deactivated', __NAMESPACE__ . '\after_key_deleted', 10, 2 );
 
 /**
  * Set or remove one of this module's cookies, across the sites that share the login.

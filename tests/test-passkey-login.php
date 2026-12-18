@@ -7,6 +7,7 @@
 
 use WordPressdotorg\Two_Factor\Passkey_Login;
 use WordPressdotorg\Two_Factor\WPORG_TwoFactor_Provider_WebAuthn;
+use function WordPressdotorg\Two_Factor\{ after_provider_setup, after_provider_deactivated };
 
 defined( 'WPINC' ) || die();
 
@@ -1061,39 +1062,52 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	 *
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\after_key_registered
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\after_key_deleted
+	 * @covers \WordPressdotorg\Two_Factor\after_provider_setup
+	 * @covers \WordPressdotorg\Two_Factor\after_provider_deactivated
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\set_cookie
 	 */
 	public function test_registering_and_deleting_keys_changes_the_hint() {
 		global $wpdb;
 
-		$passkey = wp_slash( wp_json_encode( array( 'clientExtensionResults' => array( 'credProps' => array( 'rk' => true ) ) ) ) );
+		$passkey  = wp_slash( wp_json_encode( array( 'clientExtensionResults' => array( 'credProps' => array( 'rk' => true ) ) ) ) );
+		$webauthn = Two_Factor_Core::get_providers()['TwoFactor_Provider_WebAuthn'];
+		$totp     = Two_Factor_Core::get_providers()['Two_Factor_Totp'];
 
 		wp_set_current_user( $this->user->ID );
 
 		$_POST['credential'] = wp_slash( wp_json_encode( array( 'clientExtensionResults' => array( 'credProps' => array( 'rk' => false ) ) ) ) );
-		Passkey_Login\after_key_registered( $this->user->ID );
+		after_provider_setup( $this->user->ID, $webauthn );
 		$this->assertArrayNotHasKey( Passkey_Login\HINT_COOKIE, $_COOKIE, 'A key that needs a username' );
 
 		$_POST['credential'] = 'not JSON';
-		Passkey_Login\after_key_registered( $this->user->ID );
+		after_provider_setup( $this->user->ID, $webauthn );
 		$this->assertArrayNotHasKey( Passkey_Login\HINT_COOKIE, $_COOKIE );
 
 		$_POST['credential'] = $passkey;
-		Passkey_Login\after_key_registered( self::factory()->user->create() );
+		after_provider_setup( self::factory()->user->create(), $webauthn );
 		$this->assertArrayNotHasKey( Passkey_Login\HINT_COOKIE, $_COOKIE, 'A key for someone else' );
 
-		Passkey_Login\after_key_registered( $this->user->ID );
+		after_provider_setup( $this->user->ID, $totp );
+		$this->assertArrayNotHasKey( Passkey_Login\HINT_COOKIE, $_COOKIE, 'Another provider' );
+
+		after_provider_setup( $this->user->ID, $webauthn );
 		$this->assertSame( '1', $this->get_cookie( Passkey_Login\HINT_COOKIE ) );
 
 		// Someone else's keys, or keys that are left, don't change what this browser has.
-		Passkey_Login\after_key_deleted( self::factory()->user->create() );
-		Passkey_Login\after_key_deleted( $this->user->ID );
-		Passkey_Login\after_key_deleted( 0 );
+		after_provider_deactivated( self::factory()->user->create(), $webauthn );
+		after_provider_deactivated( $this->user->ID, $webauthn );
+		after_provider_deactivated( 0, $webauthn );
 		$this->assertSame( '1', $this->get_cookie( Passkey_Login\HINT_COOKIE ) );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- The WebAuthn plugin's own table.
 		$wpdb->delete( $wpdb->webauthn_credentials, array( 'credential_id' => $this->authenticator->credential_id ) );
-		Passkey_Login\after_key_deleted( $this->user->ID );
+
+		// Neither does another provider that is turned off.
+		after_provider_deactivated( $this->user->ID, $totp );
+		after_provider_deactivated( $this->user->ID );
+		$this->assertSame( '1', $this->get_cookie( Passkey_Login\HINT_COOKIE ) );
+
+		after_provider_deactivated( $this->user->ID, $webauthn );
 		$this->assertArrayNotHasKey( Passkey_Login\HINT_COOKIE, $_COOKIE );
 	}
 

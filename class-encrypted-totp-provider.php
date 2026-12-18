@@ -53,7 +53,7 @@ class Encrypted_Totp_Provider extends Two_Factor_Totp {
 		$result = parent::delete_user_totp_key( $user_id );
 
 		if ( $result ) {
-			after_provider_deactivated( $user_id );
+			after_provider_deactivated( $user_id, $this );
 		}
 
 		return $result;

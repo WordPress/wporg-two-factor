@@ -530,6 +530,14 @@ function get_onboarding_account_url( $user = false ): string {
 function after_provider_setup( $user_id, $provider ) {
 	$user_id = intval( $user_id );
 
+	/**
+	 * Fires after a two-factor provider was set up for a user, or added to, such as with another security key.
+	 *
+	 * @param int                  $user_id  The ID of the user the provider was set up for.
+	 * @param \Two_Factor_Provider $provider The provider that was set up.
+	 */
+	do_action( 'wporg_two_factor_provider_setup', $user_id, $provider );
+
 	if ( get_current_user_id() !== $user_id ) {
 		return;
 	}
@@ -546,10 +554,20 @@ function after_provider_setup( $user_id, $provider ) {
 /**
  * Called after a provider is deactivated, such that deactivate a 2fa session if required.
  *
- * @param int $user_id The ID of the user the provider was deactivated for.
+ * @param int                       $user_id  The ID of the user the provider was deactivated for.
+ * @param \Two_Factor_Provider|null $provider The provider that was deactivated.
  */
-function after_provider_deactivated( $user_id ) {
+function after_provider_deactivated( $user_id, $provider = null ) {
 	$user_id = intval( $user_id );
+
+	/**
+	 * Fires after a two-factor provider was deactivated for a user, or taken from, such as by deleting a
+	 * security key.
+	 *
+	 * @param int                       $user_id  The ID of the user the provider was deactivated for.
+	 * @param \Two_Factor_Provider|null $provider The provider that was deactivated, if the caller named it.
+	 */
+	do_action( 'wporg_two_factor_provider_deactivated', $user_id, $provider );
 
 	if ( get_current_user_id() !== $user_id ) {
 		return;
