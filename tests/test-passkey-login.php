@@ -384,6 +384,28 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A login that an earlier check turned down is not rescued by the passkey, also when that check left the
+	 * other callbacks in place.
+	 *
+	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\authenticate_verified_user
+	 */
+	public function test_earlier_refusal_is_kept() {
+		$deny = static function ( $user, $username ) {
+			return 'passkey_user' === $username ? new WP_Error( 'blocked', 'This account is blocked.' ) : $user;
+		};
+		add_filter( 'authenticate', $deny, 5, 2 );
+
+		$this->post_passkey();
+		$user = $this->authenticate();
+
+		remove_filter( 'authenticate', $deny, 5 );
+
+		$this->assertWPError( $user );
+		$this->assertSame( 'blocked', $user->get_error_code() );
+		$this->assertNull( apply_filters( 'two_factor_pre_authenticated_provider', null, $this->user ) );
+	}
+
+	/**
 	 * Plugins can refuse a login through core's `wp_authenticate_user` filter.
 	 *
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\authenticate_verified_user
@@ -437,7 +459,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 
 		$token = Passkey_Login\get_password_token( $state['password_token'] );
 		$this->assertSame( $this->user->ID, $token['user_id'] );
-		$this->assertSame( 0, $token['attempts'] );
 		$this->assertEqualsWithDelta( time() + Passkey_Login\LIFETIME, $token['expires'], 5 );
 
 		$this->assertNull( apply_filters( 'two_factor_pre_authenticated_provider', null, $this->user ) );
@@ -530,7 +551,9 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	/**
 	 * A wrong password asks again without naming the account, and a few of them end the password step.
 	 *
+	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\authenticate_passkey
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\authenticate_password_step
+	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\claim_password_attempt
 	 */
 	public function test_wrong_passwords_end_the_password_step() {
 		$token = $this->start_password_step();
@@ -543,7 +566,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 			$this->assertSame( 'incorrect_password', $result->get_error_code() );
 			$this->assertStringNotContainsString( 'passkey_user', $result->get_error_message(), 'The key must not reveal whose it is' );
 			$this->assertSame( $token, Passkey_Login\state()['password_token'], 'The form asks for the password again' );
-			$this->assertSame( $attempt, Passkey_Login\get_password_token( $token )['attempts'] );
+			$this->assertSame( $attempt, Passkey_Login\state()['attempt'] );
 			$this->assertNull( apply_filters( 'two_factor_pre_authenticated_provider', null, $this->user ) );
 		}
 
@@ -553,11 +576,12 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 
 		$this->assertSame( 'empty_password', $result->get_error_code() );
 		$this->assertSame( $token, Passkey_Login\state()['password_token'] );
-		$this->assertSame( Passkey_Login\PASSWORD_ATTEMPTS - 1, Passkey_Login\get_password_token( $token )['attempts'] );
+		$this->assertSame( 0, Passkey_Login\state()['attempt'] );
 
 		$_POST['pwd'] = 'wrong password';
 		$result       = $this->authenticate();
 
+		$this->assertSame( Passkey_Login\PASSWORD_ATTEMPTS, Passkey_Login\state()['attempt'], 'The form without a password did not count' );
 		$this->assertSame( 'incorrect_password', $result->get_error_code() );
 		$this->assertStringNotContainsString( 'passkey_user', $result->get_error_message() );
 		$this->assertSame( '', Passkey_Login\state()['password_token'], 'The form is the normal login form again' );
@@ -569,6 +593,67 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'wporg_passkey_expired', $result->get_error_code() );
+	}
+
+	/**
+	 * Passwords that are sent at the same time each take an attempt before they are looked at, so that they
+	 * can't all be the first one. With and without a persistent object cache.
+	 *
+	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\authenticate_passkey
+	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\claim_password_attempt
+	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\claim
+	 *
+	 * @dataProvider data_object_caches
+	 *
+	 * @param bool $persistent Whether the site has a persistent object cache.
+	 */
+	public function test_password_attempts_are_taken_before_the_password_is_checked( $persistent ) {
+		$using = wp_using_ext_object_cache( $persistent );
+		$token = $this->start_password_step();
+
+		// Other requests are busy checking their passwords: none of them has failed yet.
+		for ( $attempt = 1; $attempt < Passkey_Login\PASSWORD_ATTEMPTS; $attempt++ ) {
+			$this->assertSame( $attempt, Passkey_Login\claim_password_attempt( $token, time() + 60 ) );
+		}
+
+		// This one gets the last attempt, and ends the password step.
+		$_POST['pwd'] = 'wrong password';
+		$result       = $this->authenticate();
+
+		$this->assertSame( Passkey_Login\PASSWORD_ATTEMPTS, Passkey_Login\state()['attempt'] );
+		$this->assertSame( 'incorrect_password', $result->get_error_code() );
+		$this->assertSame( '', Passkey_Login\state()['password_token'] );
+		$this->assertFalse( Passkey_Login\get_password_token( $token ) );
+
+		// With all attempts taken, the password isn't looked at, not even the right one.
+		$token = $this->start_password_step();
+
+		for ( $attempt = 1; $attempt <= Passkey_Login\PASSWORD_ATTEMPTS; $attempt++ ) {
+			$this->assertSame( $attempt, Passkey_Login\claim_password_attempt( $token, time() + 60 ) );
+		}
+		$this->assertSame( 0, Passkey_Login\claim_password_attempt( $token, time() + 60 ) );
+
+		$_POST['pwd'] = self::PASSWORD;
+		$result       = $this->authenticate();
+
+		wp_using_ext_object_cache( $using );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'wporg_passkey_expired', $result->get_error_code() );
+		$this->assertFalse( Passkey_Login\get_password_token( $token ) );
+		$this->assertNull( apply_filters( 'two_factor_pre_authenticated_provider', null, $this->user ) );
+	}
+
+	/**
+	 * Sites with and without a persistent object cache.
+	 *
+	 * @return array[]
+	 */
+	public function data_object_caches() {
+		return array(
+			'persistent object cache'    => array( true ),
+			'no persistent object cache' => array( false ),
+		);
 	}
 
 	/**
@@ -933,6 +1018,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	 * A challenge can be answered once, with and without a persistent object cache.
 	 *
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\claim_challenge
+	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\claim
 	 */
 	public function test_challenge_is_claimed_once() {
 		$this->assertTrue( Passkey_Login\claim_challenge( 'challenge-one', time() + 60 ) );

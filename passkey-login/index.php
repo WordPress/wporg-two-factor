@@ -203,6 +203,7 @@ function state( $changes = null ) {
 		'user_id'            => 0,
 		'factors'            => '',
 		'pending_token'      => '',
+		'attempt'            => 0,
 		'password_token'     => '',
 		'error'              => null,
 		'unknown_credential' => '',
@@ -245,16 +246,13 @@ function get_request_options() {
 }
 
 /**
- * Mark a challenge as answered. A challenge can be answered once.
+ * Claim something that only one request can have.
  *
- * @param string $challenge The challenge, base64url-encoded.
- * @param int    $expires   The timestamp when the challenge expires.
- * @return bool False if the challenge was answered before.
+ * @param string $key What is claimed.
+ * @param int    $ttl How many seconds the claim lasts.
+ * @return bool False if it was claimed before.
  */
-function claim_challenge( $challenge, $expires ) {
-	$key = 'challenge_' . hash( 'sha256', $challenge );
-	$ttl = max( 1, $expires - time() ) + MINUTE_IN_SECONDS;
-
+function claim( $key, $ttl ) {
 	if ( wp_using_ext_object_cache() ) {
 		return wp_cache_add( $key, 1, CACHE_GROUP, $ttl );
 	}
@@ -265,6 +263,40 @@ function claim_challenge( $challenge, $expires ) {
 	}
 
 	return set_site_transient( 'wporg_passkey_' . $key, 1, $ttl );
+}
+
+/**
+ * Mark a challenge as answered. A challenge can be answered once.
+ *
+ * @param string $challenge The challenge, base64url-encoded.
+ * @param int    $expires   The timestamp when the challenge expires.
+ * @return bool False if the challenge was answered before.
+ */
+function claim_challenge( $challenge, $expires ) {
+	return claim( 'challenge_' . hash( 'sha256', $challenge ), max( 1, $expires - time() ) + MINUTE_IN_SECONDS );
+}
+
+/**
+ * Take one of the attempts at the password that a password-step token is good for.
+ *
+ * An attempt is taken before the password is looked at, so that passwords sent at the same time each need
+ * their own.
+ *
+ * @param string $token   The token.
+ * @param int    $expires The timestamp when the token expires.
+ * @return int Which attempt this is, or 0 when none is left.
+ */
+function claim_password_attempt( $token, $expires ) {
+	$key = hash( 'sha256', $token );
+	$ttl = max( 1, $expires - time() ) + MINUTE_IN_SECONDS;
+
+	for ( $attempt = 1; $attempt <= PASSWORD_ATTEMPTS; $attempt++ ) {
+		if ( claim( 'attempt_' . $attempt . '_' . $key, $ttl ) ) {
+			return $attempt;
+		}
+	}
+
+	return 0;
 }
 
 /**
@@ -394,9 +426,8 @@ function create_password_token( $user ) {
 	set_site_transient(
 		get_password_token_key( $token ),
 		array(
-			'user_id'  => $user->ID,
-			'attempts' => 0,
-			'expires'  => time() + LIFETIME,
+			'user_id' => $user->ID,
+			'expires' => time() + LIFETIME,
 		),
 		LIFETIME
 	);
@@ -409,9 +440,8 @@ function create_password_token( $user ) {
  *
  * @param string $token The token.
  * @return array|false {
- *     @type int $user_id  The user the presented key belongs to.
- *     @type int $attempts The number of wrong passwords so far.
- *     @type int $expires  The timestamp when the token expires.
+ *     @type int $user_id The user the presented key belongs to.
+ *     @type int $expires The timestamp when the token expires.
  * }
  */
 function get_password_token( $token ) {
@@ -420,7 +450,7 @@ function get_password_token( $token ) {
 	}
 
 	$data = get_site_transient( get_password_token_key( $token ) );
-	if ( ! is_array( $data ) || ! isset( $data['user_id'], $data['attempts'], $data['expires'] ) || $data['expires'] < time() ) {
+	if ( ! is_array( $data ) || ! isset( $data['user_id'], $data['expires'] ) || $data['expires'] < time() ) {
 		return false;
 	}
 
@@ -537,10 +567,18 @@ function authenticate_passkey( &$user_login, &$user_password ) {
 	}
 
 	// The password, for a key that was presented before.
-	$token = get_password_token( $password_token );
-	$user  = $token ? get_userdata( $token['user_id'] ) : false;
+	$token   = get_password_token( $password_token );
+	$user    = $token ? get_userdata( $token['user_id'] ) : false;
+	$valid   = $user && has_enabled_keys( $user ) && is_allowed_for_user( $user );
+	$attempt = 0;
 
-	if ( ! $user || ! has_enabled_keys( $user ) || ! is_allowed_for_user( $user ) ) {
+	// A form without a password is asked again, and doesn't count.
+	if ( $valid && '' !== $user_password ) {
+		$attempt = claim_password_attempt( $password_token, $token['expires'] );
+		$valid   = $attempt > 0;
+	}
+
+	if ( ! $valid ) {
 		delete_site_transient( get_password_token_key( $password_token ) );
 
 		$user_login    = '';
@@ -560,6 +598,7 @@ function authenticate_passkey( &$user_login, &$user_password ) {
 		array(
 			'user_id'       => $user->ID,
 			'pending_token' => $password_token,
+			'attempt'       => $attempt,
 		)
 	);
 }
@@ -568,7 +607,8 @@ add_action( 'wp_authenticate', __NAMESPACE__ . '\authenticate_passkey', 10, 2 );
 /**
  * Authenticate the user whose key verified them, or report why the passkey logs nobody in.
  *
- * Runs after the WordPress.org checks for blocked accounts, and before core checks passwords.
+ * Runs after the WordPress.org checks for blocked accounts, and before core checks passwords. A login that one
+ * of the earlier checks turned down stays turned down.
  *
  * @param null|WP_User|WP_Error $user     The authenticated user, if any.
  * @param string                $username The username of the login.
@@ -582,6 +622,13 @@ function authenticate_verified_user( $user, $username ) {
 	}
 
 	if ( 'verification' !== $state['factors'] ) {
+		return $user;
+	}
+
+	// An earlier check turned the login down. Core's password check would carry on regardless; a passkey doesn't.
+	if ( is_wp_error( $user ) ) {
+		state( array( 'factors' => '' ) );
+
 		return $user;
 	}
 
@@ -623,8 +670,7 @@ function authenticate_password_step( $user ) {
 		return $user;
 	}
 
-	$data = get_password_token( $token );
-	if ( ! $data ) {
+	if ( ! get_password_token( $token ) ) {
 		return $user;
 	}
 
@@ -635,16 +681,12 @@ function authenticate_password_step( $user ) {
 		return $user;
 	}
 
-	++$data['attempts'];
-
-	if ( $data['attempts'] >= PASSWORD_ATTEMPTS ) {
+	if ( $state['attempt'] >= PASSWORD_ATTEMPTS ) {
 		delete_site_transient( get_password_token_key( $token ) );
 		state( array( 'password_token' => '' ) );
 
 		return new WP_Error( 'incorrect_password', __( '<strong>Error:</strong> That password is incorrect. Please log in again.', 'wporg' ) );
 	}
-
-	set_site_transient( get_password_token_key( $token ), $data, max( 1, $data['expires'] - time() ) );
 
 	// Core's message names the account, which a presented key must not reveal.
 	return new WP_Error( 'incorrect_password', __( '<strong>Error:</strong> That password is incorrect.', 'wporg' ) );
