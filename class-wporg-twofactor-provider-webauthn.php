@@ -151,7 +151,10 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 				$json = json_decode( $output, true );
 				if ( ! empty( $json['success'] ) ) {
 					// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The WebAuthn plugin verified the nonce before reporting success.
-					after_provider_setup( absint( $_REQUEST['user_id'] ?? 0 ), $this );
+					$user_id = absint( $_REQUEST['user_id'] ?? 0 );
+
+					after_provider_setup( $user_id, $this );
+					Passkey_Login\after_key_registered( $user_id );
 				}
 
 				return $output;
@@ -168,7 +171,10 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 				$json = json_decode( $output, true );
 				if ( ! empty( $json['success'] ) ) {
 					// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The WebAuthn plugin verified the nonce before reporting success.
-					after_provider_deactivated( absint( $_REQUEST['user_id'] ?? 0 ) );
+					$user_id = absint( $_REQUEST['user_id'] ?? 0 );
+
+					after_provider_deactivated( $user_id );
+					Passkey_Login\after_key_deleted( $user_id );
 				}
 
 				return $output;

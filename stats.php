@@ -41,6 +41,29 @@ function two_factor_user_authenticated( $user, $provider ) {
 add_action( 'two_factor_user_authenticated', __NAMESPACE__ . '\two_factor_user_authenticated', 10, 2 );
 
 /**
+ * Record how people who log in with a passkey proved it's them: the key verified them, or they typed the password.
+ *
+ * These logins are counted in `two-factor-auth` as well.
+ *
+ * @param \WP_User $user    The user who logged in.
+ * @param string   $factors `verification` or `password`.
+ */
+function passkey_login( $user, $factors ) {
+	bump_stats_extra( 'two-factor-passkey-login', 'verification' === $factors ? 'Verified by the key' : 'With the password' );
+}
+add_action( 'wporg_two_factor_passkey_login', __NAMESPACE__ . '\passkey_login', 10, 2 );
+
+/**
+ * Record why passkey logins fail.
+ *
+ * @param \WP_Error $error The reason, which the visitor isn't told.
+ */
+function passkey_login_failed( $error ) {
+	bump_stats_extra( 'two-factor-passkey-login', 'Failed: ' . $error->get_error_code() );
+}
+add_action( 'wporg_two_factor_passkey_login_failed', __NAMESPACE__ . '\passkey_login_failed' );
+
+/**
  * Watch for changes to user meta.
  *
  * Currently this only records stats for:
