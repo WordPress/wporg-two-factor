@@ -164,11 +164,11 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 	 */
 	public function delete_key() {
 		ob_start(
-			static function ( $output ) {
+			function ( $output ) {
 				$json = json_decode( $output, true );
 				if ( ! empty( $json['success'] ) ) {
 					// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The WebAuthn plugin verified the nonce before reporting success.
-					after_provider_deactivated( absint( $_REQUEST['user_id'] ?? 0 ) );
+					after_provider_deactivated( absint( $_REQUEST['user_id'] ?? 0 ), $this );
 				}
 
 				return $output;

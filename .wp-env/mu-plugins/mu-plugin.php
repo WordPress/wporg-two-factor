@@ -49,6 +49,14 @@ if ( ! function_exists( 'tests_add_filter' ) ) {
 		}
 	);
 
+	// Passkey login is rolled out in stages on w.org. Locally it's all on.
+	add_filter(
+		'wporg_two_factor_passkey_login_mode',
+		static function () {
+			return 'auto';
+		}
+	);
+
 	if ( ! function_exists( 'wporg_encryption_keys' ) ) {
 		/**
 		 * Mimics the w.org encryption keys, without which the TOTP provider saves an empty secret.

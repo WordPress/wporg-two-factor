@@ -1,0 +1,22 @@
+.wporg-passkey-login {
+	margin-top: 16px;
+	text-align: center;
+}
+
+.wporg-passkey-login[hidden] {
+	display: none;
+}
+
+.wporg-passkey-login__button.button {
+	float: none;
+	width: 100%;
+}
+
+.wporg-passkey-login__message {
+	display: block;
+	margin-top: 8px;
+}
+
+.wporg-passkey-login__message:empty {
+	display: none;
+}
