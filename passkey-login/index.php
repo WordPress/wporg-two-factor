@@ -10,8 +10,6 @@
 
 namespace WordPressdotorg\Two_Factor\Passkey_Login;
 
-use Throwable;
-use Two_Factor_Core;
 use WildWolf\WordPress\TwoFactorWebAuthn\{ Utils, WebAuthn_Credential_Store, WebAuthn_Provider, WebAuthn_User };
 use WildWolf\WordPress\TwoFactorWebAuthn\Vendor\MadWizard\WebAuthn\{
 	Credential\CredentialId,
@@ -21,7 +19,6 @@ use WildWolf\WordPress\TwoFactorWebAuthn\Vendor\MadWizard\WebAuthn\{
 	Server\Authentication\AuthenticationOptions,
 	Web\Origin,
 };
-use WP_Error, WP_REST_Response, WP_User;
 
 defined( 'WPINC' ) || die();
 
@@ -145,7 +142,7 @@ function is_offered() {
 /**
  * Whether a user can log in with a passkey.
  *
- * @param WP_User $user The user the presented key belongs to.
+ * @param \WP_User $user The user the presented key belongs to.
  * @return bool
  */
 function is_allowed_for_user( $user ) {
@@ -168,11 +165,11 @@ function is_allowed_for_user( $user ) {
  *
  * Turning "Security Keys" off in the settings leaves the keys registered, and those must not log anyone in.
  *
- * @param WP_User $user The user.
+ * @param \WP_User $user The user.
  * @return bool
  */
 function has_enabled_keys( $user ) {
-	$providers = Two_Factor_Core::get_available_providers_for_user( $user );
+	$providers = \Two_Factor_Core::get_available_providers_for_user( $user );
 
 	return is_array( $providers ) && isset( $providers[ PROVIDER_KEY ] );
 }
@@ -188,7 +185,7 @@ function has_enabled_keys( $user ) {
  *                                             while the key alone was presented.
  *     @type string        $pending_token      The password-step token this request submitted a password for.
  *     @type string        $password_token     The password-step token the login form has to carry.
- *     @type WP_Error|null $error              The reason nobody is logged in.
+ *     @type \WP_Error|null $error              The reason nobody is logged in.
  *     @type string        $unknown_credential The ID of a presented key that isn't registered.
  * }
  */
@@ -304,26 +301,26 @@ function claim_password_attempt( $token, $expires ) {
  *
  * @param string $response         The response, as JSON.
  * @param string $signed_challenge The signed challenge the response answers.
- * @return array|WP_Error {
- *     @type WP_User $user          The user the key belongs to.
+ * @return array|\WP_Error {
+ *     @type \WP_User $user          The user the key belongs to.
  *     @type bool    $user_verified Whether the key verified its user, with a PIN or biometrics.
  * }
  */
 function verify_response( $response, $signed_challenge ) {
 	$parts = explode( '.', $signed_challenge );
 	if ( 3 !== count( $parts ) || ! ctype_digit( $parts[1] ) ) {
-		return new WP_Error( 'bad_request' );
+		return new \WP_Error( 'bad_request' );
 	}
 
 	list( $challenge, $expires, $signature ) = $parts;
 	$expires                                 = (int) $expires;
 
 	if ( ! hash_equals( sign_challenge( $challenge, $expires ), $signature ) ) {
-		return new WP_Error( 'bad_request' );
+		return new \WP_Error( 'bad_request' );
 	}
 
 	if ( $expires < time() ) {
-		return new WP_Error( 'expired' );
+		return new \WP_Error( 'expired' );
 	}
 
 	try {
@@ -339,44 +336,44 @@ function verify_response( $response, $signed_challenge ) {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared.
 		$origin = isset( $_SERVER['HTTP_ORIGIN'] ) ? wp_unslash( $_SERVER['HTTP_ORIGIN'] ) : '';
 		if ( ! is_string( $origin ) || ! is_same_origin( $origin, $reference->getOrigin() ) ) {
-			return new WP_Error( 'wrong_origin' );
+			return new \WP_Error( 'wrong_origin' );
 		}
 
 		// Claimed before it is verified, so that a failed attempt uses the challenge up too.
 		if ( ! claim_challenge( $challenge, $expires ) ) {
-			return new WP_Error( 'replayed' );
+			return new \WP_Error( 'replayed' );
 		}
 
 		$credential = json_decode( $response, true, 16, JSON_THROW_ON_ERROR );
 		if ( ! is_array( $credential ) ) {
-			return new WP_Error( 'bad_request' );
+			return new \WP_Error( 'bad_request' );
 		}
 
 		$assertion = JsonConverter::decodeCredential( $credential, 'assertion' );
 		$store     = new WebAuthn_Credential_Store();
 
 		if ( ! $store->findCredential( CredentialId::fromBuffer( $assertion->getRawId() ) ) ) {
-			return new WP_Error( 'unknown_credential', '', $assertion->getRawId()->getBase64Url() );
+			return new \WP_Error( 'unknown_credential', '', $assertion->getRawId()->getBase64Url() );
 		}
 
 		// No user handle, as the key decides who logs in. The key has to notice its user, not to verify them.
 		$context = new AuthenticationContext( ByteBuffer::fromBase64Url( $challenge ), $reference->getOrigin(), $reference->getRpId(), null );
 		$result  = $server->finishAuthentication( $assertion, $context );
-	} catch ( Throwable $exception ) {
-		return new WP_Error( 'invalid_response', $exception->getMessage() );
+	} catch ( \Throwable $exception ) {
+		return new \WP_Error( 'invalid_response', $exception->getMessage() );
 	}
 
 	$user = WebAuthn_User::get_user_by_handle( $result->getUserHandle() );
 	if ( ! $user || ! $user->exists() ) {
-		return new WP_Error( 'unknown_user' );
+		return new \WP_Error( 'unknown_user' );
 	}
 
 	if ( ! has_enabled_keys( $user ) ) {
-		return new WP_Error( 'keys_disabled' );
+		return new \WP_Error( 'keys_disabled' );
 	}
 
 	if ( ! is_allowed_for_user( $user ) ) {
-		return new WP_Error( 'not_allowed' );
+		return new \WP_Error( 'not_allowed' );
 	}
 
 	$store->update_last_used_date( $result->getUserCredential()->getCredentialId(), time() );
@@ -398,7 +395,7 @@ function verify_response( $response, $signed_challenge ) {
 function is_same_origin( $header, Origin $expected ) {
 	try {
 		return Origin::parse( $header )->equals( $expected );
-	} catch ( Throwable $exception ) {
+	} catch ( \Throwable $exception ) {
 		// Not an origin: no header, `null`, or something that isn't a URL.
 		return false;
 	}
@@ -417,7 +414,7 @@ function get_password_token_key( $token ) {
 /**
  * Create the token that stands for a presented key while its owner types the password.
  *
- * @param WP_User $user The user the key belongs to.
+ * @param \WP_User $user The user the key belongs to.
  * @return string
  */
 function create_password_token( $user ) {
@@ -476,10 +473,10 @@ function get_posted_field( $field ) {
  * It uses core's code for a form without a password, which is what this is: core doesn't count that as a
  * failed login, and the login form shows it as a message, not as an error.
  *
- * @return WP_Error
+ * @return \WP_Error
  */
 function get_password_required_error() {
-	return new WP_Error( 'empty_password', __( 'Enter your password to finish logging in.', 'wporg' ), 'message' );
+	return new \WP_Error( 'empty_password', __( 'Enter your password to finish logging in.', 'wporg' ), 'message' );
 }
 
 /**
@@ -487,10 +484,10 @@ function get_password_required_error() {
  *
  * It's the same for every reason, so that the login form doesn't say whether a key or an account exists.
  *
- * @return WP_Error
+ * @return \WP_Error
  */
 function get_failure_error() {
-	return new WP_Error(
+	return new \WP_Error(
 		'wporg_passkey_failed',
 		__( '<strong>Error:</strong> That passkey could not log you in. Please log in with your username and password.', 'wporg' )
 	);
@@ -538,7 +535,7 @@ function authenticate_passkey( &$user_login, &$user_password ) {
 			/**
 			 * Fires when a passkey could not log anyone in.
 			 *
-			 * @param WP_Error $result The reason, which isn't shown to the visitor.
+			 * @param \WP_Error $result The reason, which isn't shown to the visitor.
 			 */
 			do_action( 'wporg_two_factor_passkey_login_failed', $result );
 			return;
@@ -586,7 +583,7 @@ function authenticate_passkey( &$user_login, &$user_password ) {
 
 		state(
 			array(
-				'error' => new WP_Error( 'wporg_passkey_expired', __( '<strong>Error:</strong> That took too long. Please log in again.', 'wporg' ) ),
+				'error' => new \WP_Error( 'wporg_passkey_expired', __( '<strong>Error:</strong> That took too long. Please log in again.', 'wporg' ) ),
 			)
 		);
 		return;
@@ -610,9 +607,9 @@ add_action( 'wp_authenticate', __NAMESPACE__ . '\authenticate_passkey', 10, 2 );
  * Runs after the WordPress.org checks for blocked accounts, and before core checks passwords. A login that one
  * of the earlier checks turned down stays turned down.
  *
- * @param null|WP_User|WP_Error $user     The authenticated user, if any.
- * @param string                $username The username of the login.
- * @return null|WP_User|WP_Error
+ * @param null|\WP_User|\WP_Error $user     The authenticated user, if any.
+ * @param string                  $username The username of the login.
+ * @return null|\WP_User|\WP_Error
  */
 function authenticate_verified_user( $user, $username ) {
 	$state = state();
@@ -645,8 +642,8 @@ add_filter( 'authenticate', __NAMESPACE__ . '\authenticate_verified_user', 19, 2
 /**
  * Finish the password step, once core has checked the password.
  *
- * @param null|WP_User|WP_Error $user The authenticated user, if any.
- * @return null|WP_User|WP_Error
+ * @param null|\WP_User|\WP_Error $user The authenticated user, if any.
+ * @return null|\WP_User|\WP_Error
  */
 function authenticate_password_step( $user ) {
 	$state = state();
@@ -656,7 +653,7 @@ function authenticate_password_step( $user ) {
 		return $user;
 	}
 
-	if ( $user instanceof WP_User ) {
+	if ( $user instanceof \WP_User ) {
 		// A token is good for one login.
 		delete_site_transient( get_password_token_key( $token ) );
 
@@ -685,11 +682,11 @@ function authenticate_password_step( $user ) {
 		delete_site_transient( get_password_token_key( $token ) );
 		state( array( 'password_token' => '' ) );
 
-		return new WP_Error( 'incorrect_password', __( '<strong>Error:</strong> That password is incorrect. Please log in again.', 'wporg' ) );
+		return new \WP_Error( 'incorrect_password', __( '<strong>Error:</strong> That password is incorrect. Please log in again.', 'wporg' ) );
 	}
 
 	// Core's message names the account, which a presented key must not reveal.
-	return new WP_Error( 'incorrect_password', __( '<strong>Error:</strong> That password is incorrect.', 'wporg' ) );
+	return new \WP_Error( 'incorrect_password', __( '<strong>Error:</strong> That password is incorrect.', 'wporg' ) );
 }
 add_filter( 'authenticate', __NAMESPACE__ . '\authenticate_password_step', 21 );
 
@@ -697,13 +694,13 @@ add_filter( 'authenticate', __NAMESPACE__ . '\authenticate_password_step', 21 );
  * Tell Two Factor that the login already presented the user's key, so that it doesn't ask for it again.
  *
  * @param string|null $provider_key The provider that authenticated the user in this request, if any.
- * @param WP_User     $user         The user who is logging in.
+ * @param \WP_User    $user         The user who is logging in.
  * @return string|null
  */
 function get_pre_authenticated_provider( $provider_key, $user ) {
 	$state = state();
 
-	if ( $state['factors'] && $user instanceof WP_User && $user->ID === $state['user_id'] ) {
+	if ( $state['factors'] && $user instanceof \WP_User && $user->ID === $state['user_id'] ) {
 		return PROVIDER_KEY;
 	}
 
@@ -714,7 +711,7 @@ add_filter( 'two_factor_pre_authenticated_provider', __NAMESPACE__ . '\get_pre_a
 /**
  * Remember that this browser has a passkey, once a login shows that it does.
  *
- * @param WP_User                   $user     The user who logged in or revalidated.
+ * @param \WP_User                  $user     The user who logged in or revalidated.
  * @param \Two_Factor_Provider|null $provider The provider they authenticated with.
  */
 function after_two_factor_authentication( $user, $provider ) {
@@ -726,7 +723,7 @@ function after_two_factor_authentication( $user, $provider ) {
 		/**
 		 * Fires after a user logged in with a passkey.
 		 *
-		 * @param WP_User $user    The user.
+		 * @param \WP_User $user    The user.
 		 * @param string  $factors What stood next to the key: `verification` by the key, or the `password`.
 		 */
 		do_action( 'wporg_two_factor_passkey_login', $user, $state['factors'] );
@@ -878,7 +875,7 @@ function render_login_form_fields() {
 	// The login form has to work when passkeys can't.
 	try {
 		$options = get_request_options();
-	} catch ( Throwable $exception ) {
+	} catch ( \Throwable $exception ) {
 		return;
 	}
 
@@ -977,7 +974,7 @@ function register_rest_routes() {
 			'methods'             => 'POST',
 			'permission_callback' => __NAMESPACE__ . '\is_offered',
 			'callback'            => static function () {
-				$response = new WP_REST_Response( get_request_options() );
+				$response = new \WP_REST_Response( get_request_options() );
 				$response->header( 'Cache-Control', 'no-store' );
 
 				return $response;
