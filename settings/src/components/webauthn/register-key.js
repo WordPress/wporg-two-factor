@@ -45,6 +45,12 @@ export default function RegisterKey( { onSuccess, onCancel } ) {
 					_ajax_nonce: nonce,
 				} );
 				const publicKey = preparePublicKeyCreationOptions( preRegisterResponse.options );
+				const label = keyName.trim();
+
+				// Browsers and password managers can list the key by this name, so say which key it is.
+				if ( label ) {
+					publicKey.user.displayName = `${ publicKey.user.name } (${ label })`;
+				}
 
 				setStep( 'waiting' );
 
