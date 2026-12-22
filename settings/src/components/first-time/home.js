@@ -2,10 +2,16 @@
 /**
  * WordPress dependencies
  */
-import { useState } from '@wordpress/element';
+import { useContext, useState } from '@wordpress/element';
 import { Button, Flex } from '@wordpress/components';
 
+/**
+ * Internal dependencies
+ */
+import { GlobalContext } from '../../script';
+
 export default function Home( { onSelect } ) {
+	const { passkeyRpId } = useContext( GlobalContext );
 	const [ selectedOption, setSelectedOption ] = useState( 'webauthn' );
 
 	const handleOptionChange = ( event ) => {
@@ -34,8 +40,12 @@ export default function Home( { onSelect } ) {
 						onChange={ handleOptionChange }
 					/>
 					<div>
-						<span>Set up security key</span>
-						<p>Use biometrics, digital cryptography, or hardware keys.</p>
+						<span>Passkey (recommended)</span>
+						<p>
+							{ passkeyRpId
+								? 'Log in with your fingerprint, face, screen lock, or a security key. No password or codes.'
+								: 'Confirm it’s you with your fingerprint, face, screen lock, or a security key.' }
+						</p>
 					</div>
 				</label>
 				<label className="wporg-2fa__first-time-default-item">
@@ -48,8 +58,8 @@ export default function Home( { onSelect } ) {
 						onChange={ handleOptionChange }
 					/>
 					<div>
-						<span>Set up an authenticator app</span>
-						<p>Use an application to get two-factor authentication codes.</p>
+						<span>Authenticator app</span>
+						<p>Enter a code from an app after your password.</p>
 					</div>
 				</label>
 			</form>

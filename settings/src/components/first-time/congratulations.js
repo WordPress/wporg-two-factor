@@ -12,7 +12,8 @@ import { getWordPressOrgUrl } from '../../utilities/common';
 
 export default function Congratulations() {
 	const {
-		user: { webAuthnEnabled, totpEnabled, userRecord },
+		user: { webAuthnEnabled, hasLoginPasskey, totpEnabled, userRecord },
+		passkeyRpId,
 	} = useContext( GlobalContext );
 	const {
 		record: { username },
@@ -29,7 +30,7 @@ export default function Congratulations() {
 			<ul>
 				{ totpEnabled && (
 					<li>
-						<a href={ `${ profileURL }?screen=webauthn` }>Set up a security key</a>
+						<a href={ `${ profileURL }?screen=webauthn` }>Set up a passkey</a>
 					</li>
 				) }
 
@@ -44,6 +45,11 @@ export default function Congratulations() {
 
 	return (
 		<>
+			{ hasLoginPasskey && passkeyRpId && (
+				<p>
+					<strong>You’re all set. Next time you log in, just use your passkey.</strong>
+				</p>
+			) }
 			<p>
 				To ensure the highest level of security for your account, please remember to keep
 				your authentication methods up-to-date, and consult{ ' ' }

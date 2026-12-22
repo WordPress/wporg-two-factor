@@ -332,11 +332,16 @@ function register_user_fields(): void {
 
 				array_walk(
 					$keys,
-					static function ( &$key ) {
+					static function ( &$key ) use ( $user ) {
 						$key->delete_nonce = wp_create_nonce( 'delete-key_' . $key->credential_id );
+						$key->rename_nonce = wp_create_nonce( 'rename-key_' . $key->credential_id );
+						$key->can_log_in   = Passkey_Login\is_trusted( $user['id'], $key->credential_id );
 
 						// Remove unnecessary data.
-						$key = array_intersect_key( (array) $key, array_flip( array( 'id', 'credential_id', 'name', 'delete_nonce' ) ) );
+						$key = array_intersect_key(
+							(array) $key,
+							array_flip( array( 'id', 'credential_id', 'name', 'added', 'last_used', 'delete_nonce', 'rename_nonce', 'can_log_in' ) )
+						);
 					}
 				);
 

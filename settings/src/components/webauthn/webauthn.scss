@@ -16,11 +16,21 @@
 		.wporg-2fa__webauthn-key-name {
 			flex: 1;
 			font-size: 13px;
+
+			p {
+				margin: 4px 0 0;
+				color: $gray-700;
+				font-size: 12px;
+			}
+		}
+
+		.components-button {
+			margin-left: 16px;
 		}
 	}
 }
 
-.components-modal__frame.wporg-2fa__confirm-delete-key {
+.components-modal__frame.wporg-2fa__edit-key {
 	.components-notice.is-error {
 		margin-top: 18px;
 	}

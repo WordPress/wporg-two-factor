@@ -18,6 +18,9 @@ export function useUser( userId ) {
 	const totpEnabled = availableProviders.includes( 'Two_Factor_Totp' );
 	const backupCodesEnabled = availableProviders.includes( 'Two_Factor_Backup_Codes' );
 	const webAuthnEnabled = availableProviders.includes( 'TwoFactor_Provider_WebAuthn' );
+	const hasLoginPasskey =
+		webAuthnEnabled &&
+		userRecord.record[ '2fa_webauthn_keys' ].some( ( key ) => key.can_log_in );
 	const applicationPasswords = userRecord.record?.application_passwords ?? [];
 	const hasPrimaryProvider = totpEnabled || webAuthnEnabled;
 
@@ -29,6 +32,7 @@ export function useUser( userId ) {
 		totpEnabled,
 		backupCodesEnabled,
 		webAuthnEnabled,
+		hasLoginPasskey,
 		backupCodesRemaining,
 		applicationPasswords,
 	};

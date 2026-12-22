@@ -30,17 +30,28 @@ export default function AccountStatus() {
 			totpEnabled,
 			backupCodesEnabled,
 			webAuthnEnabled,
+			hasLoginPasskey,
 			applicationPasswords,
 		},
+		passkeyRpId,
 	} = useContext( GlobalContext );
 	const emailStatus = pendingEmail ? 'pending' : 'ok';
 
 	const backupBodyText =
 		! backupCodesEnabled && ! hasPrimaryProvider
-			? 'Please enable a Two-Factor security key or app before enabling backup codes.'
+			? 'Please set up a passkey or a two-factor app before enabling backup codes.'
 			: `You have
 				${ backupCodesEnabled ? '' : 'not' }
 				verified your backup codes.`;
+
+	let passkeyBodyText = 'You have not enabled passkeys.';
+	if ( passkeyRpId && hasLoginPasskey ) {
+		passkeyBodyText = 'You can log in with a passkey.';
+	} else if ( webAuthnEnabled ) {
+		passkeyBodyText = 'You have two-factor authentication enabled using passkeys.';
+	} else if ( passkeyRpId ) {
+		passkeyBodyText = 'Log in without a password or codes.';
+	}
 
 	return (
 		<div className={ 'wporg-2fa__account-status' }>
@@ -65,12 +76,8 @@ export default function AccountStatus() {
 			<SettingStatusCard
 				screen="webauthn"
 				status={ hasPrimaryProvider && ! webAuthnEnabled ? 'info' : webAuthnEnabled }
-				headerText="Two-factor security key"
-				bodyText={
-					webAuthnEnabled
-						? 'You have two-factor authentication enabled using security keys.'
-						: 'You have not enabled security keys.'
-				}
+				headerText="Passkeys"
+				bodyText={ passkeyBodyText }
 				isPrimary={ 'TwoFactor_Provider_WebAuthn' === primaryProvider && totpEnabled }
 			/>
 

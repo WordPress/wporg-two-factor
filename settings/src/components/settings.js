@@ -25,6 +25,7 @@ export default function Settings() {
 	const {
 		user: { backupCodesEnabled },
 		navigateToScreen,
+		setGlobalNotice,
 		screen,
 	} = useContext( GlobalContext );
 
@@ -61,12 +62,14 @@ export default function Settings() {
 			),
 		},
 		webauthn: {
-			title: 'Two-factor security key',
+			title: 'Passkeys',
 			component: (
 				<WebAuthn
-					onKeyAdd={ () => {
-						if ( ! backupCodesEnabled ) {
-							navigateToScreen( 'backup-codes' );
+					onKeyAdd={ ( message ) => {
+						if ( backupCodesEnabled ) {
+							setGlobalNotice( message );
+						} else {
+							navigateToScreen( 'backup-codes', message );
 						}
 					} }
 				/>

@@ -739,6 +739,21 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The account settings tell people which of their keys need the password.
+	 */
+	public function test_settings_know_which_passkeys_log_in(): void {
+		$this->add_passkey( $this->user );
+		wp_set_current_user( $this->user->ID );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/users/' . $this->user->ID );
+		$request->set_param( 'context', 'edit' );
+		$keys = rest_do_request( $request )->get_data()['2fa_webauthn_keys'];
+
+		$this->assertSame( array( true, false ), array_column( $keys, 'can_log_in' ) );
+		$this->assertArrayNotHasKey( 'public_key', $keys[0] );
+	}
+
+	/**
 	 * Offering passkeys doesn't weaken the password login.
 	 */
 	public function test_password_login_still_needs_a_second_factor(): void {
