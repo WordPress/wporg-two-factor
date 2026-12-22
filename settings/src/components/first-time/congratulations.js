@@ -9,17 +9,31 @@ import { useContext } from '@wordpress/element';
  */
 import { GlobalContext } from '../../script';
 import { getWordPressOrgUrl } from '../../utilities/common';
+import { isPasskeyLoginEnabled } from '../../utilities/passkey-login';
 
 export default function Congratulations() {
 	const {
 		user: { webAuthnEnabled, hasLoginPasskey, totpEnabled, userRecord },
-		passkeyRpId,
 	} = useContext( GlobalContext );
 	const {
 		record: { username },
 	} = userRecord;
 
 	const profileURL = `https://profiles.wordpress.org/${ username }/profile/edit/group/3/`;
+
+	const getLoginHint = () => {
+		if ( ! isPasskeyLoginEnabled() ) {
+			return null;
+		}
+
+		return (
+			hasLoginPasskey && (
+				<p>
+					<strong>You’re all set. Next time you log in, just use your passkey.</strong>
+				</p>
+			)
+		);
+	};
 
 	const getAuthSuggestion = () => {
 		if ( webAuthnEnabled && totpEnabled ) {
@@ -45,11 +59,7 @@ export default function Congratulations() {
 
 	return (
 		<>
-			{ hasLoginPasskey && passkeyRpId && (
-				<p>
-					<strong>You’re all set. Next time you log in, just use your passkey.</strong>
-				</p>
-			) }
+			{ getLoginHint() }
 			<p>
 				To ensure the highest level of security for your account, please remember to keep
 				your authentication methods up-to-date, and consult{ ' ' }

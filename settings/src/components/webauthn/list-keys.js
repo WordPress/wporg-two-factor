@@ -10,6 +10,7 @@ import { Icon, closeSmall } from '@wordpress/icons';
  */
 import { GlobalContext } from '../../script';
 import { refreshRecord } from '../../utilities/common';
+import { isPasskeyLoginEnabled } from '../../utilities/passkey-login';
 
 /**
  * Format a Unix timestamp as a date in the browser's locale.
@@ -69,6 +70,14 @@ export default function ListKeys() {
 		[ userRecord, closeModal ]
 	);
 
+	const getLoginNote = ( key ) => {
+		if ( ! isPasskeyLoginEnabled() ) {
+			return '';
+		}
+
+		return key.can_log_in ? '' : ' · Used with your password';
+	};
+
 	const onDelete = async () => {
 		const { key } = modal;
 
@@ -107,7 +116,7 @@ export default function ListKeys() {
 							<p>
 								Added { formatDate( key.added ) } · Last used{ ' ' }
 								{ formatDate( key.last_used ) }
-								{ passkeyRpId && ! key.can_log_in && ' · Used with your password' }
+								{ getLoginNote( key ) }
 							</p>
 						</div>
 

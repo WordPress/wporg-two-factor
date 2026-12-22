@@ -54,7 +54,7 @@ function renderSettings() {
  * @param props
  * @param props.userId
  * @param props.isOnboarding
- * @param props.passkeyRpId  The domain passkeys belong to. Empty while they can't be used without the password.
+ * @param props.passkeyRpId  The domain passkeys belong to.
  */
 function Main( { userId, isOnboarding, passkeyRpId } ) {
 	const user = useUser( userId );

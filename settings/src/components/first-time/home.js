@@ -2,17 +2,24 @@
 /**
  * WordPress dependencies
  */
-import { useContext, useState } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import { Button, Flex } from '@wordpress/components';
 
 /**
  * Internal dependencies
  */
-import { GlobalContext } from '../../script';
+import { isPasskeyLoginEnabled } from '../../utilities/passkey-login';
 
 export default function Home( { onSelect } ) {
-	const { passkeyRpId } = useContext( GlobalContext );
 	const [ selectedOption, setSelectedOption ] = useState( 'webauthn' );
+
+	const getPasskeyDescription = () => {
+		if ( ! isPasskeyLoginEnabled() ) {
+			return 'Confirm it’s you with your fingerprint, face, screen lock, or a security key.';
+		}
+
+		return 'Log in with your fingerprint, face, screen lock, or a security key. No password or codes.';
+	};
 
 	const handleOptionChange = ( event ) => {
 		setSelectedOption( event.target.value );
@@ -41,11 +48,7 @@ export default function Home( { onSelect } ) {
 					/>
 					<div>
 						<span>Passkey (recommended)</span>
-						<p>
-							{ passkeyRpId
-								? 'Log in with your fingerprint, face, screen lock, or a security key. No password or codes.'
-								: 'Confirm it’s you with your fingerprint, face, screen lock, or a security key.' }
-						</p>
+						<p>{ getPasskeyDescription() }</p>
 					</div>
 				</label>
 				<label className="wporg-2fa__first-time-default-item">

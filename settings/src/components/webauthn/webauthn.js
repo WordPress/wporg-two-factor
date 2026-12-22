@@ -17,6 +17,7 @@ import {
 	preparePublicKeyCredential,
 } from '../../utilities/webauthn';
 import ListKeys from './list-keys';
+import { isPasskeyLoginEnabled } from '../../utilities/passkey-login';
 
 const CREATE_ERRORS = {
 	NotAllowedError: 'No passkey was created. Try again when you’re ready.',
@@ -33,7 +34,6 @@ export default function WebAuthn( { onKeyAdd } ) {
 	const {
 		user: { userRecord, webAuthnEnabled },
 		setGlobalNotice,
-		passkeyRpId,
 	} = useContext( GlobalContext );
 	const {
 		record: {
@@ -79,9 +79,12 @@ export default function WebAuthn( { onKeyAdd } ) {
 				false !== credential.getClientExtensionResults().credProps?.rk &&
 				newKeys.find( ( key ) => key.credential_id === credential.id )?.can_log_in;
 
-			if ( ! passkeyRpId ) {
+			if ( ! isPasskeyLoginEnabled() ) {
 				onKeyAdd( 'Passkey created.' );
-			} else if ( canLogIn ) {
+				return;
+			}
+
+			if ( canLogIn ) {
 				onKeyAdd( 'Passkey created. Next time, choose it on the login page.' );
 			} else {
 				onKeyAdd(
@@ -95,7 +98,15 @@ export default function WebAuthn( { onKeyAdd } ) {
 		} finally {
 			setCreating( false );
 		}
-	}, [ userId, registerNonce, userRecord, passkeyRpId, onKeyAdd, setGlobalNotice ] );
+	}, [ userId, registerNonce, userRecord, onKeyAdd, setGlobalNotice ] );
+
+	const getIntro = () => {
+		if ( ! isPasskeyLoginEnabled() ) {
+			return 'After your password, confirm it’s you with your fingerprint, face, screen lock, or a security key.';
+		}
+
+		return 'Log in with your fingerprint, face, screen lock, or a security key instead of your password. If you do use your password, we’ll ask for your passkey or a backup code too.';
+	};
 
 	/**
 	 * Display the confirmation modal for disabling the WebAuthn provider.
@@ -144,11 +155,7 @@ export default function WebAuthn( { onKeyAdd } ) {
 
 	return (
 		<>
-			<p className="wporg-2fa__screen-intro">
-				{ passkeyRpId
-					? 'Log in with your fingerprint, face, screen lock, or a security key instead of your password. If you do use your password, we’ll ask for your passkey or a backup code too.'
-					: 'After your password, confirm it’s you with your fingerprint, face, screen lock, or a security key.' }
-			</p>
+			<p className="wporg-2fa__screen-intro">{ getIntro() }</p>
 
 			{ keys.length > 0 && <ListKeys /> }
 

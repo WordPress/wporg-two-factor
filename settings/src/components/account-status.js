@@ -10,6 +10,7 @@ import { Icon, closeSmall, check, chevronRight, info, caution } from '@wordpress
  */
 import { GlobalContext } from '../script';
 import ScreenLink from './screen-link';
+import { isPasskeyLoginEnabled } from '../utilities/passkey-login';
 
 /**
  * Render the Account Status.
@@ -33,7 +34,6 @@ export default function AccountStatus() {
 			hasLoginPasskey,
 			applicationPasswords,
 		},
-		passkeyRpId,
 	} = useContext( GlobalContext );
 	const emailStatus = pendingEmail ? 'pending' : 'ok';
 
@@ -44,13 +44,17 @@ export default function AccountStatus() {
 				${ backupCodesEnabled ? '' : 'not' }
 				verified your backup codes.`;
 
-	let passkeyBodyText = 'You have not enabled passkeys.';
-	if ( passkeyRpId && hasLoginPasskey ) {
+	let passkeyBodyText = 'Create one to log in without a password or codes.';
+	if ( hasLoginPasskey ) {
 		passkeyBodyText = 'You can log in with a passkey.';
 	} else if ( webAuthnEnabled ) {
 		passkeyBodyText = 'You have two-factor authentication enabled using passkeys.';
-	} else if ( passkeyRpId ) {
-		passkeyBodyText = 'Create one to log in without a password or codes.';
+	}
+
+	if ( ! isPasskeyLoginEnabled() ) {
+		passkeyBodyText = webAuthnEnabled
+			? 'You have two-factor authentication enabled using passkeys.'
+			: 'You have not enabled passkeys.';
 	}
 
 	return (
