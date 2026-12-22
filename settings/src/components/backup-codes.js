@@ -118,8 +118,8 @@ function Setup( { setGenerating, onSuccess } ) {
 				<Notice status="warning" isDismissible={ false }>
 					<Icon icon={ caution } className="wporg-2fa__print-codes-warning" />
 					Without your passkey, authenticator app, or a backup code, you will lose access
-					to your account. Once you navigate away from this page, you will not be be able
-					to view these codes again.
+					to your account. Once you navigate away from this page, you will not be able to
+					view these codes again.
 				</Notice>
 			</div>
 

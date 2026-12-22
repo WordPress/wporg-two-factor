@@ -53,7 +53,8 @@ export default function ListKeys() {
 					...data,
 				} );
 				closeModal();
-				await refreshRecord( userRecord );
+				// The change is saved. If this fails, the list is only outdated until the page is loaded again.
+				refreshRecord( userRecord ).catch( () => {} );
 
 				return true;
 			} catch ( error ) {
@@ -145,6 +146,7 @@ export default function ListKeys() {
 						<Button
 							variant="primary"
 							isBusy={ saving }
+							disabled={ saving }
 							isDestructive
 							onClick={ onDelete }
 						>
@@ -214,7 +216,7 @@ function RenameKey( { currentName, saving, error, onClose, onRename } ) {
 				/>
 
 				<div className="wporg-2fa__submit-actions">
-					<Button type="submit" variant="primary" isBusy={ saving }>
+					<Button type="submit" variant="primary" isBusy={ saving } disabled={ saving }>
 						Save
 					</Button>
 					<Button variant="secondary" onClick={ onClose }>

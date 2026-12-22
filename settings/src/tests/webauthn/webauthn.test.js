@@ -37,15 +37,19 @@ describe( 'WebAuthn', () => {
 	/**
 	 * Render the screen.
 	 *
-	 * @param {Object[]} keys        The keys in the account.
-	 * @param {Object}   context     Overrides for the app's context.
-	 * @param {Object[]} updatedKeys The keys in the account after a change.
+	 * @param {Object[]} keys    The keys in the account.
+	 * @param {Object}   context Overrides for the app's context.
+	 * @param {Function} save    Gets the account again after a change.
 	 */
-	const renderScreen = ( keys, context = {}, updatedKeys = [ key ] ) => {
+	const renderScreen = (
+		keys,
+		context = {},
+		save = vi.fn().mockResolvedValue( { '2fa_webauthn_keys': [ key ] } )
+	) => {
 		const userRecord = {
 			record: { id: 1, '2fa_webauthn_keys': keys, '2fa_webauthn_register_nonce': 'nonce' },
 			edit: vi.fn(),
-			save: vi.fn().mockResolvedValue( { '2fa_webauthn_keys': updatedKeys } ),
+			save,
 		};
 
 		mockGlobalContext( {
@@ -107,7 +111,11 @@ describe( 'WebAuthn', () => {
 			'does not promise a login without a password if %s',
 			async ( name, extensionResults, updatedKeys ) => {
 				create.mockResolvedValue( createCredential( extensionResults ) );
-				renderScreen( [], {}, updatedKeys );
+				renderScreen(
+					[],
+					{},
+					vi.fn().mockResolvedValue( { '2fa_webauthn_keys': updatedKeys } )
+				);
 				fireEvent.click( screen.getByText( 'Create a passkey' ) );
 
 				await waitFor( () => expect( onKeyAdd ).toHaveBeenCalled() );
@@ -179,6 +187,29 @@ describe( 'WebAuthn', () => {
 				'webauthn_delete_key',
 				expect.objectContaining( { _ajax_nonce: 'delete-nonce' } )
 			);
+		} );
+
+		it( 'reports a deleted passkey even if the list cannot be refreshed', async () => {
+			renderScreen( [ key ], {}, vi.fn().mockRejectedValue( new Error( 'Offline' ) ) );
+			fireEvent.click( screen.getByText( 'Delete' ) );
+			fireEvent.click( screen.getByRole( 'button', { name: 'Delete passkey' } ) );
+
+			await waitFor( () =>
+				expect( setGlobalNotice ).toHaveBeenCalledWith(
+					expect.stringContaining( 'has been deleted' )
+				)
+			);
+		} );
+
+		it( 'only saves a new name once', () => {
+			post.mockReturnValue( new Promise( () => {} ) );
+			renderScreen( [ key ] );
+			fireEvent.click( screen.getByText( 'Rename' ) );
+			fireEvent.change( screen.getByLabelText( 'Name' ), { target: { value: 'Laptop' } } );
+			fireEvent.click( screen.getByText( 'Save' ) );
+			fireEvent.click( screen.getByText( 'Save' ) );
+
+			expect( post ).toHaveBeenCalledTimes( 1 );
 		} );
 
 		it( 'keeps the passkey in the browser if it could not be deleted', async () => {

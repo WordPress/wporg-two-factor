@@ -50,7 +50,7 @@ export default function AccountStatus() {
 	} else if ( webAuthnEnabled ) {
 		passkeyBodyText = 'You have two-factor authentication enabled using passkeys.';
 	} else if ( passkeyRpId ) {
-		passkeyBodyText = 'Log in without a password or codes.';
+		passkeyBodyText = 'Create one to log in without a password or codes.';
 	}
 
 	return (
