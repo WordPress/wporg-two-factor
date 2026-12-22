@@ -165,10 +165,10 @@
 
 	// Core's login form doesn't have these.
 	for ( const field of [ form.elements.log, form.elements.pwd ] ) {
-		const autocomplete = field.getAttribute( 'autocomplete' ) ?? '';
+		const autocomplete = field.getAttribute( 'autocomplete' );
 
 		if ( ! autocomplete.includes( 'webauthn' ) ) {
-			field.setAttribute( 'autocomplete', `${ autocomplete } webauthn`.trim() );
+			field.setAttribute( 'autocomplete', autocomplete + ' webauthn' );
 		}
 	}
 
