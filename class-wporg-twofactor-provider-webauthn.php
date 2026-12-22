@@ -80,7 +80,7 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 	 * @return string
 	 */
 	public function get_alternative_provider_label() {
-		return __( 'Use your passkey or security key', 'wporg' );
+		return __( 'Use your passkey', 'wporg' );
 	}
 
 	/**
@@ -91,7 +91,7 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 	public function authentication_page( $user ) {
 		$reword = static function ( $translation, $text ) {
 			$replacements = array(
-				'Please insert (and tap) your security key.' => __( 'Confirm it’s you with your passkey or security key.', 'wporg' ),
+				'Please insert (and tap) your security key.' => __( 'Confirm it’s you with your passkey.', 'wporg' ),
 				'Retry' => __( 'Try again', 'wporg' ),
 			);
 

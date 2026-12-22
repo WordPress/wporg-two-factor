@@ -615,6 +615,17 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Someone who got to the prompt with the old password can't answer it anymore.
+	 */
+	public function test_new_password_ends_open_prompts(): void {
+		$nonce = Two_Factor_Core::create_login_nonce( $this->user->ID );
+		$this->assertTrue( Two_Factor_Core::verify_login_nonce( $this->user->ID, $nonce['key'] ) );
+
+		wp_set_password( 'new password', $this->user->ID );
+		$this->assertFalse( Two_Factor_Core::verify_login_nonce( $this->user->ID, $nonce['key'] ) );
+	}
+
+	/**
 	 * Other changes to the profile, and Core renewing the hash of the same password, make no difference.
 	 */
 	public function test_same_password_is_not_needed_again(): void {

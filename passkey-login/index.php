@@ -55,6 +55,9 @@ const VERIFIED_TRANSIENT = 'wporg_passkey_verified_';
  */
 const LOGGED_OUT_COOKIE = 'wporg_passkey_logged_out';
 
+// Challenges that were used on one site must not work on another.
+wp_cache_add_global_groups( 'wporg_passkey' );
+
 /**
  * Whether people can log in with just a passkey.
  *
@@ -490,6 +493,9 @@ function distrust_after_new_password( string $password, int $user_id, \WP_User $
 	}
 
 	delete_user_meta( $user_id, TRUSTED_META_KEY );
+
+	// Whoever got to the two-factor prompt with the old password could still answer it, and have their passkey trusted again.
+	\Two_Factor_Core::delete_login_nonce( $user_id );
 }
 add_action( 'wp_set_password', __NAMESPACE__ . '\distrust_after_new_password', 10, 3 );
 
