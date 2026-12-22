@@ -41,6 +41,16 @@ function two_factor_user_authenticated( $user, $provider ) {
 add_action( 'two_factor_user_authenticated', __NAMESPACE__ . '\two_factor_user_authenticated', 10, 2 );
 
 /**
+ * Record how logins with just a passkey end. Successful ones are counted in `two-factor-auth` as well.
+ *
+ * @param string $outcome `logged_in`, `logged_in_with_password`, or the error code.
+ */
+function passkey_login( string $outcome ): void {
+	bump_stats_extra( 'two-factor-passkey-login', $outcome );
+}
+add_action( 'wporg_two_factor_passkey_login', __NAMESPACE__ . '\passkey_login' );
+
+/**
  * Watch for changes to user meta.
  *
  * Currently this only records stats for:

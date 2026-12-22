@@ -1,0 +1,12 @@
+.wporg-passkey-login {
+	margin-top: 12px;
+}
+
+.wp-core-ui .wporg-passkey-login .button {
+	width: 100%;
+	text-align: center;
+}
+
+.wporg-passkey-login p:not(:empty) {
+	margin-top: 12px;
+}

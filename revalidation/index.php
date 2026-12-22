@@ -136,13 +136,16 @@ function enqueue_assets() {
 
 /**
  * Set the cookie that tells JS when the revalidation expires.
+ *
+ * @param \WP_User $user The user who just validated their second factor. During a login they aren't the current user yet.
  */
-function set_cookie() {
+function set_cookie( $user ) {
 	if ( ! apply_filters( 'send_auth_cookies', true, 0, 0, 0, '', '' ) ) {
 		return;
 	}
 
-	$expires_at = get_status()['expires_save'] ?? time();
+	/** This filter is documented in the Two Factor plugin's class-two-factor-core.php */
+	$expires_at = time() + 2 * apply_filters( 'two_factor_revalidate_time', 10 * MINUTE_IN_SECONDS, $user->ID, 'save' );
 
 	/*
 	 * Set a cookie to let JS know when the validation expires.
