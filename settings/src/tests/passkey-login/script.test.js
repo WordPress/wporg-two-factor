@@ -119,6 +119,15 @@ describe( 'passkey login script', () => {
 		} );
 	} );
 
+	it( 'offers passkeys in username fields without an autocomplete attribute', async () => {
+		await loadPage( LOGIN_FORM.replace( ' autocomplete="username"', '' ) );
+
+		expect( document.querySelector( '[name="log"]' ).getAttribute( 'autocomplete' ) ).toBe(
+			'webauthn'
+		);
+		expect( get ).toHaveBeenCalledTimes( 1 );
+	} );
+
 	it( 'posts the answer with the login form', async () => {
 		get.mockResolvedValue( credential );
 		await loadPage();
