@@ -24,16 +24,15 @@
 	};
 	setOptions( window.wporgPasskeyLogin.options );
 
-	const ui = document.createElement( 'div' );
 	const button = document.createElement( 'button' );
 	const note = document.createElement( 'p' );
-	ui.className = 'wporg-passkey-login';
 	button.type = 'button';
 	button.className = 'button button-secondary button-large';
 	button.textContent = l10n.button;
 	note.setAttribute( 'role', 'status' );
-	ui.append( button, note );
-	form.after( ui );
+
+	// The login theme styles what comes after the form.
+	form.after( button, note );
 
 	const decode = ( base64url ) =>
 		Uint8Array.from(

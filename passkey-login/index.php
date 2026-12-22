@@ -164,7 +164,6 @@ function enqueue_assets(): void {
 		return;
 	}
 
-	wp_enqueue_style( 'wporg-passkey-login', plugins_url( 'style.css', __FILE__ ), array(), (string) filemtime( __DIR__ . '/style.css' ) );
 	wp_enqueue_script( 'wporg-passkey-login', plugins_url( 'script.js', __FILE__ ), array(), (string) filemtime( __DIR__ . '/script.js' ), true );
 	wp_localize_script(
 		'wporg-passkey-login',

@@ -58,8 +58,8 @@ const loadPage = async ( html = LOGIN_FORM, lifetime = 3600 ) => {
 	await settle();
 };
 
-const getButton = () => document.querySelector( '.wporg-passkey-login button' );
-const getNote = () => document.querySelector( '.wporg-passkey-login [role="status"]' ).textContent;
+const getButton = () => document.querySelector( '#loginform ~ .button' );
+const getNote = () => document.querySelector( '#loginform ~ [role="status"]' ).textContent;
 const getChallenge = ( [ { publicKey } ] ) => new TextDecoder().decode( publicKey.challenge );
 
 describe( 'passkey login script', () => {
