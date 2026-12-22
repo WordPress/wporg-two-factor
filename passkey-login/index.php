@@ -59,14 +59,15 @@ const LOGGED_OUT_COOKIE = 'wporg_passkey_logged_out';
 wp_cache_add_global_groups( 'wporg_passkey' );
 
 /**
- * Whether people can log in with just a passkey.
+ * Whether passkey login is available, which it only is behind the proxy until it launches.
  *
- * Passkeys are marked as trusted either way, so that existing ones work for everyone once the proxy check is removed.
+ * To launch it, remove this function and every check that calls it. Passkeys are marked as trusted either way, so that
+ * existing ones work for everyone from then on.
  *
  * @return bool
  */
 function is_enabled(): bool {
-	return class_exists( Utils::class ) && defined( 'WPORG_PROXIED_REQUEST' ) && WPORG_PROXIED_REQUEST;
+	return defined( 'WPORG_PROXIED_REQUEST' ) && WPORG_PROXIED_REQUEST;
 }
 
 /**
@@ -149,10 +150,12 @@ function get_request_options(): array {
  * @codeCoverageIgnore
  */
 function send_request_options(): void {
-	if ( is_enabled() ) {
-		nocache_headers();
-		wp_send_json( get_request_options() );
+	if ( ! is_enabled() ) {
+		return;
 	}
+
+	nocache_headers();
+	wp_send_json( get_request_options() );
 }
 add_action( 'login_form_passkey_challenge', __NAMESPACE__ . '\send_request_options' );
 
@@ -186,8 +189,12 @@ add_action( 'login_form', __NAMESPACE__ . '\enqueue_assets' );
  * Only runs on wp-login.php, so that a passkey is never accepted through XML-RPC, the REST API and the like.
  */
 function handle_login(): void {
+	if ( ! is_enabled() ) {
+		return;
+	}
+
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- The passkey signed a challenge from this site, and the origin is checked.
-	if ( ! isset( $_POST['wporg_passkey'] ) || ! is_string( $_POST['wporg_passkey'] ) || ! is_enabled() ) {
+	if ( ! isset( $_POST['wporg_passkey'] ) || ! is_string( $_POST['wporg_passkey'] ) ) {
 		return;
 	}
 
@@ -361,9 +368,13 @@ function keep_token_in_form( string $token ): void {
  * Don't ask for the passkey again when it was verified right before the password.
  */
 function handle_password_after_passkey(): void {
+	if ( ! is_enabled() ) {
+		return;
+	}
+
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only makes a difference once the password was checked, and can't be guessed.
 	$token = isset( $_POST['wporg_passkey'] ) ? '' : sanitize_text_field( wp_unslash( $_POST['wporg_verified_passkey'] ?? '' ) );
-	if ( ! $token || ! is_enabled() ) {
+	if ( ! $token ) {
 		return;
 	}
 

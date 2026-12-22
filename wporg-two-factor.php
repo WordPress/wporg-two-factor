@@ -22,7 +22,6 @@ defined( 'WPINC' ) || die();
 require_once __DIR__ . '/settings/settings.php';
 require_once __DIR__ . '/stats.php';
 require_once __DIR__ . '/revalidation/index.php';
-require_once __DIR__ . '/passkey-login/index.php';
 
 /**
  * Load the WebAuthn plugin.
@@ -55,6 +54,8 @@ function load_webauthn_plugin() {
 
 	// Init the WebAuthn plugin early, this ensures the provider is registered in time for our filters.
 	WebAuthn_Plugin::instance()->init();
+
+	require_once __DIR__ . '/passkey-login/index.php';
 }
 load_webauthn_plugin();
 
