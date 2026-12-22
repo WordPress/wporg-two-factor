@@ -15,7 +15,7 @@ class-encrypted-totp-provider.php            # Extends Two_Factor_Totp with encr
 class-wporg-twofactor-provider-webauthn.php  # Extends the WebAuthn provider with caching/filters
 stats.php                                    # WordPress.org stats tracking
 revalidation/                                # 2FA session revalidation; API documented in its README.md
-passkey-login/                               # Logging in with a passkey alone; flow, rollout and hooks in its README.md
+passkey-login/                               # Logging in with a passkey alone; flow and hooks in its README.md
 settings/                                    # Gutenberg block (npm workspace)
   settings.php                               # Block registration, replaces the bbPress account screen
   rest-api.php                               # REST API endpoints and user fields
@@ -42,7 +42,7 @@ tests/
 - **Settings UI:** `settings.php` hooks `bbp_user_edit_account` (fired by the `wporg-support-2024` theme, not bbPress) and renders the `wporg-two-factor/settings` block. `render.php` prints a wrapper carrying `data-user-id`, and `src/script.js` (the block's `viewScript`) mounts the React app into it and provides `GlobalContext`.
 - **Screens** are picked from the `?screen=` query arg by `getScreenFromUrl()` in `src/utilities/common.js`. The block's `isOnboarding` attribute swaps the settings screens for the first-time flow in `components/first-time/`. It is set only on `/profile/security`, whose template (`members/single/security.php`) comes from the w.org profiles theme and is not part of the local setup.
 - **Data:** `useUser()` reads the core-data user entity (`/wp/v2/users/<id>`). `rest-api.php` adds the `2fa_*`, `svn_password_*`, `pending_email` and `application_passwords` fields to that entity and registers the `wporg-two-factor/1.0` routes (`totp-setup`, `provider-status`, `generate-svn-password`).
-- **Passkey login:** `passkey-login/index.php` lets a security key that names its user log them in from the login form, without the Two Factor prompt. The form posts the key's answer to `wp-login.php`, the `wp_authenticate` action verifies it and fills in the username, and Two Factor's `two_factor_pre_authenticated_provider` filter skips the prompt. The `wporg_two_factor_passkey_login_mode` filter rolls it out and defaults to `off`.
+- **Passkey login:** `passkey-login/index.php` lets a security key that names its user log them in from the login form, without the Two Factor prompt. The form posts the key's answer to `wp-login.php`, the `wp_authenticate` action verifies it and fills in the username, and Two Factor's `two_factor_pre_authenticated_provider` filter skips the prompt. It is only on for proxied requests (`WPORG_PROXIED_REQUEST`, which the local mu-plugin defines) until the check is removed from `is_enabled()`.
 - **Revalidation:** the screens listed in `twoFactorRequiredScreens` (`src/script.js`) need a recent 2FA challenge once the user has a primary provider. When it has expired, or the API answers `revalidation_required`, the app shows `RevalidateModal`.
 
 ## Commands
@@ -108,7 +108,7 @@ PHPCS runs in CI and the whole repository passes it without errors or warnings; 
 - **JSX lives in `.js` files.** The Vitest config handles that; don't rename files to `.jsx`.
 - **w.org functions are mocked.** `is_special_user()` comes from `.wp-env/mu-plugins/mu-plugin.php` in the dev site (`admin` is a special user and super admin) and from `tests/bootstrap.php` in PHPUnit, where tests set `$GLOBALS['mock_is_special_user']`.
 - **The dev site enables the `Two_Factor_Dummy` provider** for convenience: turn it on for a user with `Two_Factor_Core::enable_provider_for_user()`, then pick "Use Dummy Method" at the login prompt. It is not available in PHPUnit or production.
-- **The dev site stands in for w.org in `.wp-env/mu-plugins/mu-plugin.php`:** encryption keys for the TOTP secret, an http origin for security keys, passkey login in its last rollout stage, and the onboarding route, whose template lives in the profiles theme. The keys, the origin, the rollout stage and the dummy provider are skipped in PHPUnit.
+- **The dev site stands in for w.org in `.wp-env/mu-plugins/mu-plugin.php`:** encryption keys for the TOTP secret, an http origin for security keys, being behind the proxy, and the onboarding route, whose template lives in the profiles theme. The keys, the origin and the dummy provider are skipped in PHPUnit.
 - **Run `npm install` before `wp-env start`.** The Two Factor checkout is unbuilt, so `.wp-env.json` maps the QR code script the authenticator screen needs from `node_modules/qrcode-generator`.
 - **`vendor/` is installed by the tests site.** `after-start-test.sh` runs `composer install` inside its container, which also creates `vendor/` on the host. The dev site doesn't need it. `composer run` on the host needs PHP and that directory.
 - **The plugin does not run on its own.** `.wp-env.json` pulls in Two Factor, the WebAuthn provider, bbPress, `wporg-mu-plugins` and the `wporg-support-2024` theme. The settings UI renders on bbPress's user edit screen, so it needs bbPress and the theme active.

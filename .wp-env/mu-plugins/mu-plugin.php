@@ -26,6 +26,9 @@ if ( ! function_exists( 'is_special_user' ) ) {
 	}
 }
 
+// Mimics being behind the w.org proxy, where features that aren't launched yet can be tested.
+define( 'WPORG_PROXIED_REQUEST', true );
+
 require_once __DIR__ . '/pub/mu-plugins/loader.php';
 
 // Dev site only. wp-env defines WP_TESTS_DOMAIN there too, so look for the PHPUnit bootstrap instead.
@@ -46,14 +49,6 @@ if ( ! function_exists( 'tests_add_filter' ) ) {
 		'webauthn_app_id',
 		static function () {
 			return untrailingslashit( home_url() );
-		}
-	);
-
-	// Passkey login is rolled out in stages on w.org. Locally it's all on.
-	add_filter(
-		'wporg_two_factor_passkey_login_mode',
-		static function () {
-			return 'auto';
 		}
 	);
 

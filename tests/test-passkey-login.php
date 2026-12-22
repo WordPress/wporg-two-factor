@@ -41,21 +41,12 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	protected $authenticator;
 
 	/**
-	 * The mode the tests run in.
-	 *
-	 * @var string
-	 */
-	protected $mode = 'auto';
-
-	/**
 	 * Creates a user with a key, on a login page that offers passkeys.
 	 */
 	public function set_up() {
 		parent::set_up();
 
 		WPORG_TwoFactor_Provider_WebAuthn::$use_caching = false;
-
-		add_filter( 'wporg_two_factor_passkey_login_mode', array( $this, 'get_mode' ) );
 
 		$this->user = self::factory()->user->create_and_get(
 			array(
@@ -89,7 +80,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 			$_SERVER['HTTP_ORIGIN'],
 			$_COOKIE[ Passkey_Login\HINT_COOKIE ],
 			$_COOKIE[ Passkey_Login\SKIP_COOKIE ],
-			$_COOKIE[ Passkey_Login\TESTER_COOKIE ],
 			$_COOKIE[ AUTH_COOKIE ],
 			$_COOKIE[ LOGGED_IN_COOKIE ]
 		);
@@ -112,15 +102,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	 */
 	protected function get_cookie( $name ) {
 		return $_COOKIE[ $name ] ?? null; // phpcs:ignore WordPress.Security -- Set by the code under test.
-	}
-
-	/**
-	 * Filters the mode to the one the test asked for.
-	 *
-	 * @return string
-	 */
-	public function get_mode() {
-		return $this->mode;
 	}
 
 	/**
@@ -181,80 +162,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	 */
 	protected function get_sessions() {
 		return array_values( WP_Session_Tokens::get_instance( $this->user->ID )->get_all() );
-	}
-
-	/**
-	 * The mode decides who is offered passkeys, and unknown modes turn them off.
-	 *
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\get_mode
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\is_offered
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\is_allowed_for_user
-	 */
-	public function test_modes() {
-		foreach ( array( 'conditional', 'auto' ) as $mode ) {
-			$this->mode = $mode;
-
-			$this->assertSame( $mode, Passkey_Login\get_mode() );
-			$this->assertTrue( Passkey_Login\is_offered() );
-			$this->assertTrue( Passkey_Login\is_allowed_for_user( $this->user ) );
-		}
-
-		foreach ( array( 'off', 'everyone', true, null ) as $mode ) {
-			$this->mode = $mode;
-
-			$this->assertSame( 'off', Passkey_Login\get_mode() );
-			$this->assertFalse( Passkey_Login\is_offered() );
-			$this->assertFalse( Passkey_Login\is_allowed_for_user( $this->user ) );
-		}
-	}
-
-	/**
-	 * Passkey login is off until the filter turns it on.
-	 *
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\get_mode
-	 */
-	public function test_mode_is_off_by_default() {
-		remove_filter( 'wporg_two_factor_passkey_login_mode', array( $this, 'get_mode' ) );
-
-		$this->assertSame( 'off', Passkey_Login\get_mode() );
-	}
-
-	/**
-	 * While it's tested, passkey login is for browsers that opted in and the listed users.
-	 *
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\is_offered
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\is_allowed_for_user
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\set_tester_cookie
-	 */
-	public function test_testers_mode() {
-		$this->mode = 'testers';
-
-		$this->assertFalse( Passkey_Login\is_offered() );
-		$this->assertFalse( Passkey_Login\is_allowed_for_user( $this->user ) );
-
-		Passkey_Login\set_tester_cookie();
-		$this->assertFalse( Passkey_Login\is_offered(), 'The browser has to ask for it' );
-
-		$_GET['passkey-tester'] = '1';
-		Passkey_Login\set_tester_cookie();
-		$this->assertTrue( Passkey_Login\is_offered() );
-
-		$testers = static function () {
-			return array( 'passkey_user' );
-		};
-		add_filter( 'wporg_two_factor_passkey_login_testers', $testers );
-		$this->assertTrue( Passkey_Login\is_allowed_for_user( $this->user ) );
-		remove_filter( 'wporg_two_factor_passkey_login_testers', $testers );
-
-		$_GET['passkey-tester'] = '0';
-		Passkey_Login\set_tester_cookie();
-		$this->assertFalse( Passkey_Login\is_offered() );
-
-		// The cookie is only for the test phase.
-		$this->mode             = 'auto';
-		$_GET['passkey-tester'] = '1';
-		Passkey_Login\set_tester_cookie();
-		$this->assertArrayNotHasKey( Passkey_Login\TESTER_COOKIE, $_COOKIE );
 	}
 
 	/**
@@ -888,12 +795,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 					Two_Factor_Core::disable_provider_for_user( $test->user->ID, 'TwoFactor_Provider_WebAuthn' );
 				},
 			),
-			'someone who is not a tester'  => array(
-				'not_allowed',
-				static function ( $test ) {
-					$test->mode = 'testers';
-				},
-			),
 		);
 	}
 
@@ -913,7 +814,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Passkey responses are only read from the login form, and only while passkey login is on.
+	 * Passkey responses are only read from the login form.
 	 *
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\authenticate_passkey
 	 *
@@ -938,11 +839,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	 */
 	public function data_ignored_requests() {
 		return array(
-			'passkey login is off'   => array(
-				static function ( $test ) {
-					$test->mode = 'off';
-				},
-			),
 			'not a submitted form'   => array(
 				static function () {
 					$_SERVER['REQUEST_METHOD'] = 'GET';
@@ -1123,7 +1019,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The prompt opens by itself for a browser with a passkey, on a fresh visit, in the last rollout stage.
+	 * The prompt opens by itself for a browser with a passkey, on a fresh visit.
 	 *
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\should_prompt_on_load
 	 */
@@ -1134,10 +1030,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 
 		$_COOKIE[ Passkey_Login\HINT_COOKIE ] = '1';
 		$this->assertTrue( Passkey_Login\should_prompt_on_load() );
-
-		$this->mode = 'conditional';
-		$this->assertFalse( Passkey_Login\should_prompt_on_load(), 'Not rolled out that far' );
-		$this->mode = 'auto';
 
 		$_SERVER['REQUEST_METHOD'] = 'POST';
 		$this->assertFalse( Passkey_Login\should_prompt_on_load(), 'After a failed login' );
@@ -1290,23 +1182,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Nothing is printed while passkey login is off.
-	 *
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\render_login_form_fields
-	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\render_login_button
-	 */
-	public function test_login_form_without_passkey_login() {
-		$this->mode = 'off';
-
-		$form = $this->render_login_form();
-
-		$this->assertSame( '', $form['html'] );
-		$this->assertSame( array(), $form['settings'] );
-		$this->assertFalse( wp_script_is( 'wporg-passkey-login', 'enqueued' ) );
-		$this->assertSame( '', get_echo( 'do_action', array( 'wporg_login_after_form' ) ) );
-	}
-
-	/**
 	 * A login page that was left open gets a new challenge from the REST API.
 	 *
 	 * @covers \WordPressdotorg\Two_Factor\Passkey_Login\register_rest_routes
@@ -1330,9 +1205,6 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 		$_POST[ Passkey_Login\RESPONSE_FIELD ]  = wp_slash( $this->authenticator->get_assertion( explode( '.', $options['challenge'] )[0] ) );
 
 		$this->assertInstanceOf( WP_User::class, $this->authenticate() );
-
-		$this->mode = 'off';
-		$this->assertSame( 401, rest_get_server()->dispatch( $request )->get_status() );
 
 		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The next test builds its own.
 	}

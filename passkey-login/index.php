@@ -68,13 +68,6 @@ const HINT_COOKIE = 'wporg_passkey';
 const SKIP_COOKIE = 'wporg_passkey_skip';
 
 /**
- * The name of the cookie that offers passkey login to a browser while it's being tested.
- *
- * @var string
- */
-const TESTER_COOKIE = 'wporg_passkey_tester';
-
-/**
  * How long a challenge, and the password step after a key, can be answered for. In seconds.
  *
  * @var int
@@ -98,66 +91,14 @@ const CACHE_GROUP = 'wporg-passkey-login';
 wp_cache_add_global_groups( CACHE_GROUP );
 
 /**
- * Get how far passkey login is rolled out.
+ * Whether people can log in with just a passkey.
  *
- * @return string `off`, `testers`, `conditional` or `auto`.
- */
-function get_mode() {
-	// Without the WebAuthn plugin there are no keys.
-	if ( ! class_exists( Utils::class ) ) {
-		return 'off'; // @codeCoverageIgnore
-	}
-
-	/**
-	 * Filters how far passkey login is rolled out.
-	 *
-	 * - `off`: Nothing is printed, and passkey responses are ignored.
-	 * - `testers`: Like `conditional`, for browsers that opted in and the users the
-	 *   `wporg_two_factor_passkey_login_testers` filter lists.
-	 * - `conditional`: Passkeys are offered in the username field's autofill and behind a button.
-	 * - `auto`: The browser's passkey prompt also opens by itself, for browsers that have used a passkey here.
-	 *
-	 * @param string $mode The mode. Default `off`.
-	 */
-	$mode = apply_filters( 'wporg_two_factor_passkey_login_mode', 'off' );
-
-	return in_array( $mode, array( 'testers', 'conditional', 'auto' ), true ) ? $mode : 'off';
-}
-
-/**
- * Whether the login form of this request offers passkey login.
+ * To launch it to everyone, remove the proxy check. Without the WebAuthn plugin there are no keys.
  *
  * @return bool
  */
-function is_offered() {
-	$mode = get_mode();
-
-	if ( 'testers' === $mode ) {
-		return ! empty( $_COOKIE[ TESTER_COOKIE ] );
-	}
-
-	return 'off' !== $mode;
-}
-
-/**
- * Whether a user can log in with a passkey.
- *
- * @param \WP_User $user The user the presented key belongs to.
- * @return bool
- */
-function is_allowed_for_user( $user ) {
-	$mode = get_mode();
-
-	if ( 'testers' === $mode ) {
-		/**
-		 * Filters who can log in with a passkey while the mode is `testers`.
-		 *
-		 * @param string[] $user_logins The logins of the testers.
-		 */
-		return in_array( $user->user_login, (array) apply_filters( 'wporg_two_factor_passkey_login_testers', array() ), true );
-	}
-
-	return 'off' !== $mode;
+function is_enabled() {
+	return class_exists( Utils::class ) && defined( 'WPORG_PROXIED_REQUEST' ) && WPORG_PROXIED_REQUEST;
 }
 
 /**
@@ -372,10 +313,6 @@ function verify_response( $response, $signed_challenge ) {
 		return new \WP_Error( 'keys_disabled' );
 	}
 
-	if ( ! is_allowed_for_user( $user ) ) {
-		return new \WP_Error( 'not_allowed' );
-	}
-
 	$store->update_last_used_date( $result->getUserCredential()->getCredentialId(), time() );
 
 	return array(
@@ -514,7 +451,7 @@ function authenticate_passkey( &$user_login, &$user_password ) {
 
 	// Only the login form logs in with a passkey.
 	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared.
-	if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! did_action( 'login_init' ) || 'off' === get_mode() ) {
+	if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! did_action( 'login_init' ) || ! is_enabled() ) {
 		return;
 	}
 
@@ -566,7 +503,7 @@ function authenticate_passkey( &$user_login, &$user_password ) {
 	// The password, for a key that was presented before.
 	$token   = get_password_token( $password_token );
 	$user    = $token ? get_userdata( $token['user_id'] ) : false;
-	$valid   = $user && has_enabled_keys( $user ) && is_allowed_for_user( $user );
+	$valid   = $user && has_enabled_keys( $user );
 	$attempt = 0;
 
 	// A form without a password is asked again, and doesn't count.
@@ -828,24 +765,6 @@ function set_cookie( $name, $value, $lifetime ) {
 }
 
 /**
- * Let a browser opt in to, or out of, passkey login while it's being tested: `?passkey-tester=1` or `=0`.
- */
-function set_tester_cookie() {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Changes what the visitor's own browser is offered.
-	if ( ! isset( $_GET['passkey-tester'] ) || 'testers' !== get_mode() ) {
-		return;
-	}
-
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See above.
-	if ( '1' === $_GET['passkey-tester'] ) {
-		set_cookie( TESTER_COOKIE, '1', YEAR_IN_SECONDS );
-	} else {
-		set_cookie( TESTER_COOKIE, '', -YEAR_IN_SECONDS );
-	}
-}
-add_action( 'init', __NAMESPACE__ . '\set_tester_cookie' );
-
-/**
  * Whether the login page opens the browser's passkey prompt by itself.
  *
  * Only for a browser that has used a passkey here, and only on a fresh visit: not after a failed login,
@@ -855,8 +774,7 @@ add_action( 'init', __NAMESPACE__ . '\set_tester_cookie' );
  */
 function should_prompt_on_load() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only decides whether a prompt opens.
-	return 'auto' === get_mode()
-		&& ! empty( $_COOKIE[ HINT_COOKIE ] )
+	return ! empty( $_COOKIE[ HINT_COOKIE ] )
 		&& empty( $_COOKIE[ SKIP_COOKIE ] )
 		&& 'GET' === ( $_SERVER['REQUEST_METHOD'] ?? '' )
 		&& ! isset( $_GET['loggedout'] )
@@ -870,7 +788,7 @@ function should_prompt_on_load() {
  * Both the login theme and core's `wp-login.php` fire this inside the form.
  */
 function render_login_form_fields() {
-	if ( ! is_offered() ) {
+	if ( ! is_enabled() ) {
 		return;
 	}
 
@@ -936,7 +854,7 @@ add_action( 'login_form', __NAMESPACE__ . '\render_login_form_fields' );
  * It stays hidden until the script knows that the browser supports passkeys.
  */
 function render_login_button() {
-	if ( ! is_offered() || state()['password_token'] ) {
+	if ( ! is_enabled() || state()['password_token'] ) {
 		return;
 	}
 
@@ -976,7 +894,7 @@ function register_rest_routes() {
 		'/passkey-login-options',
 		array(
 			'methods'             => 'POST',
-			'permission_callback' => __NAMESPACE__ . '\is_offered',
+			'permission_callback' => __NAMESPACE__ . '\is_enabled',
 			'callback'            => static function () {
 				$response = new \WP_REST_Response( get_request_options() );
 				$response->header( 'Cache-Control', 'no-store' );

@@ -26,30 +26,12 @@ An answer is turned down when its challenge isn't ours, has expired or was answe
 
 A `Referrer-Policy: no-referrer` on the login page would make browsers send `Origin: null`, and every passkey login would be turned down.
 
-## Rolling it out
+## Launching it
 
-The `wporg_two_factor_passkey_login_mode` filter decides how much of it is on. It defaults to `off`. The dev site runs with `auto`.
-
-| Mode | What it does |
-|---|---|
-| `off` | Nothing is printed, and passkey answers are ignored. |
-| `testers` | Like `conditional`, for browsers that opted in with `?passkey-tester=1`, and for the users whose logins the `wporg_two_factor_passkey_login_testers` filter returns. `?passkey-tester=0` opts out. |
-| `conditional` | Autofill and the button. |
-| `auto` | The prompt also opens by itself. |
-
-```php
-add_filter(
-	'wporg_two_factor_passkey_login_mode',
-	static function () {
-		return 'testers';
-	}
-);
-```
+Only proxied requests (`WPORG_PROXIED_REQUEST`) get passkey login: for everyone else nothing is printed, and passkey answers are ignored. Removing that check from `is_enabled()` launches it to everyone. The local mu-plugin defines the constant.
 
 ## Hooks
 
-- `wporg_two_factor_passkey_login_mode` (filter): the mode, see above.
-- `wporg_two_factor_passkey_login_testers` (filter): the logins that can use passkey login in `testers` mode.
 - `wporg_two_factor_passkey_login` (action): a user logged in with a passkey. Receives the user and `verification` or `password`, whichever stood next to the key.
 - `wporg_two_factor_passkey_login_failed` (action): a passkey logged nobody in. Receives a `WP_Error` whose code is the reason.
 - `wporg_login_after_form` (action): fired by the login theme below its form, for the button. Core’s `wp-login.php` has no such place, so there the button is printed inside the form and the script moves it.
@@ -62,7 +44,6 @@ None of them is a security measure. They hold no user data and only decide wheth
 |---|---|---|
 | `wporg_passkey` | Cookie, one year | This browser has a passkey. Set after a passkey login, after a two-factor prompt that was answered by a key that names its user, and after registering a key that the browser reports as a passkey. Removed when the server doesn't know the presented key, when the user deletes their last key, and after three closed prompts. |
 | `wporg_passkey_skip` | Cookie, one minute | Set on logout, so that the login page that follows doesn't offer to log straight back in. |
-| `wporg_passkey_tester` | Cookie, one year | Opts a browser in to `testers` mode. |
 | `wporgPasskeyPrompted` | `sessionStorage` | The prompt opened in this tab before. |
 | `wporgPasskeyDismissals` | `localStorage` | How many prompts were closed in a row. |
 
