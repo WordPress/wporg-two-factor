@@ -52,11 +52,11 @@ export default function FirstTime() {
 		},
 		webauthn: {
 			stepIndex: 1,
-			title: 'Set up security key',
+			title: 'Create a passkey',
 			component: (
 				<WebAuthn
-					onKeyAdd={ () => {
-						navigateToScreen( 'backup-codes' );
+					onKeyAdd={ ( message ) => {
+						navigateToScreen( 'backup-codes', message );
 					} }
 				/>
 			),

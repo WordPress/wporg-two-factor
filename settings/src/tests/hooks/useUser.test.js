@@ -112,6 +112,7 @@ describe( 'useUser', () => {
 					'TwoFactor_Provider_WebAuthn',
 					'Two_Factor_Backup_Codes',
 				],
+				'2fa_webauthn_keys': [],
 			},
 		} );
 
@@ -121,4 +122,26 @@ describe( 'useUser', () => {
 
 		expect( user.hasPrimaryProvider ).toBe( true );
 	} );
+
+	it.each( [
+		[ 'TwoFactor_Provider_WebAuthn', true, true ],
+		[ 'TwoFactor_Provider_WebAuthn', false, false ],
+		[ 'Two_Factor_Totp', true, false ],
+	] )(
+		'with %s and a key that can log in: %p, hasLoginPasskey should be %p',
+		( provider, canLogIn, expected ) => {
+			useEntityRecord.mockReturnValue( {
+				record: {
+					'2fa_available_providers': [ provider ],
+					'2fa_webauthn_keys': [ { can_log_in: canLogIn } ],
+				},
+			} );
+
+			const {
+				result: { current: user },
+			} = renderHook( () => useUser( 1 ) );
+
+			expect( user.hasLoginPasskey ).toBe( expected );
+		}
+	);
 } );

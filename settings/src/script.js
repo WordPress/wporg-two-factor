@@ -42,6 +42,7 @@ function renderSettings() {
 			<Main
 				userId={ parseInt( wrapper.dataset.userId ) }
 				isOnboarding={ wrapper.dataset.isOnboarding === 'true' }
+				passkeyRpId={ wrapper.dataset.passkeyRpId }
 			/>
 		</StrictMode>
 	);
@@ -53,8 +54,9 @@ function renderSettings() {
  * @param props
  * @param props.userId
  * @param props.isOnboarding
+ * @param props.passkeyRpId  The domain passkeys belong to.
  */
-function Main( { userId, isOnboarding } ) {
+function Main( { userId, isOnboarding, passkeyRpId } ) {
 	const user = useUser( userId );
 	const {
 		userRecord: { record, edit, hasEdits, hasResolved },
@@ -165,6 +167,7 @@ function Main( { userId, isOnboarding } ) {
 				setBackupCodesVerified,
 				setScreen,
 				screen,
+				passkeyRpId,
 			} }
 		>
 			<GlobalNotice notice={ globalNotice } setNotice={ setGlobalNotice } />

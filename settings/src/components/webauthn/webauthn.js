@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { Button, Flex, Notice, Spinner, Modal } from '@wordpress/components';
+import { Button, Notice, Spinner, Modal } from '@wordpress/components';
 import { useCallback, useContext, useState } from '@wordpress/element';
 import { Icon, closeSmall } from '@wordpress/icons';
 import apiFetch from '@wordpress/api-fetch';
@@ -10,40 +10,109 @@ import apiFetch from '@wordpress/api-fetch';
  * Internal dependencies
  */
 import { GlobalContext } from '../../script';
-import { refreshRecord } from '../../utilities/common';
+import { getErrorMessage, refreshRecord } from '../../utilities/common';
+import { getPasskeyName } from '../../utilities/passkey-name';
+import {
+	preparePublicKeyCreationOptions,
+	preparePublicKeyCredential,
+} from '../../utilities/webauthn';
 import ListKeys from './list-keys';
-import RegisterKey from './register-key';
+import { isPasskeyLoginEnabled } from '../../utilities/passkey-login';
+
+const CREATE_ERRORS = {
+	NotAllowedError: 'No passkey was created. Try again when you’re ready.',
+	InvalidStateError: 'This device already has a passkey for your account.',
+};
 
 /**
- * Render the WebAuthn setting.
+ * Render the passkeys setting.
  *
  * @param {Object}   props
- * @param {Function} props.onKeyAdd
+ * @param {Function} props.onKeyAdd Called with a message once a passkey was created.
  */
-export default function WebAuthn( { onKeyAdd = () => {} } ) {
+export default function WebAuthn( { onKeyAdd } ) {
 	const {
 		user: { userRecord, webAuthnEnabled },
 		setGlobalNotice,
 	} = useContext( GlobalContext );
 	const {
-		record: { id: userId, '2fa_webauthn_keys': keys },
+		record: {
+			id: userId,
+			'2fa_webauthn_keys': keys,
+			'2fa_webauthn_register_nonce': registerNonce,
+		},
 	} = userRecord;
-	const [ flow, setFlow ] = useState( 'manage' );
+	const [ creating, setCreating ] = useState( false );
 	const [ statusError, setStatusError ] = useState( '' );
 	const [ statusWaiting, setStatusWaiting ] = useState( false );
 	const [ confirmingDisable, setConfirmingDisable ] = useState( false );
 
 	/**
-	 * Clear any notices then move to the desired step in the flow
+	 * Create a passkey. The server turns the provider on when it saves it.
 	 */
-	const updateFlow = useCallback(
-		( nextFlow ) => {
-			setGlobalNotice( '' );
-			setStatusError( '' );
-			setFlow( nextFlow );
-		},
-		[ setGlobalNotice ]
-	);
+	const createPasskey = useCallback( async () => {
+		setGlobalNotice( '' );
+		setStatusError( '' );
+		setCreating( true );
+
+		try {
+			const { options } = await wp.ajax.post( 'webauthn_preregister', {
+				user_id: userId,
+				_ajax_nonce: registerNonce,
+			} );
+			const credential = await navigator.credentials.create( {
+				publicKey: {
+					...preparePublicKeyCreationOptions( options ),
+					extensions: { credProps: true }, // Tells the server whether the key can log in alone.
+				},
+			} );
+
+			await wp.ajax.post( 'webauthn_register', {
+				user_id: userId,
+				_ajax_nonce: registerNonce,
+				name: getPasskeyName( credential ),
+				credential: JSON.stringify( preparePublicKeyCredential( credential ) ),
+			} );
+
+			let newKeys;
+			try {
+				( { '2fa_webauthn_keys': newKeys } = await refreshRecord( userRecord ) );
+			} catch {
+				// The passkey is saved, but the next screen would still ask for one.
+				setGlobalNotice( 'Passkey created. Reload the page to continue.' );
+				return;
+			}
+
+			const canLogIn = newKeys.find(
+				( key ) => key.credential_id === credential.id
+			)?.can_log_in;
+
+			if ( ! isPasskeyLoginEnabled() ) {
+				onKeyAdd( 'Passkey created.' );
+				return;
+			}
+
+			if ( canLogIn ) {
+				onKeyAdd( 'Passkey created. Next time, choose it on the login page.' );
+			} else {
+				onKeyAdd(
+					'Added. This key can’t log you in on its own, so you’ll use it after your password.'
+				);
+			}
+		} catch ( error ) {
+			setStatusError( CREATE_ERRORS[ error?.name ] || getErrorMessage( error ) );
+		} finally {
+			setCreating( false );
+		}
+	}, [ userId, registerNonce, userRecord, onKeyAdd, setGlobalNotice ] );
+
+	const getIntro = () => {
+		if ( ! isPasskeyLoginEnabled() ) {
+			return 'After your password, confirm it’s you with your fingerprint, face, screen lock, or a security key.';
+		}
+
+		return 'Log in with your fingerprint, face, screen lock, or a security key instead of your password. If you do use your password, we’ll ask for your passkey or a backup code too.';
+	};
 
 	/**
 	 * Display the confirmation modal for disabling the WebAuthn provider.
@@ -81,52 +150,29 @@ export default function WebAuthn( { onKeyAdd = () => {} } ) {
 			} );
 
 			await refreshRecord( userRecord );
-			setGlobalNotice( `Successfully ${ newStatus }d Security Keys.` );
+			setGlobalNotice( `Passkeys are turned ${ webAuthnEnabled ? 'off' : 'on' }.` );
 		} catch ( error ) {
-			setStatusError( error?.message || error?.responseJSON?.data || error );
+			setStatusError( getErrorMessage( error ) );
 		} finally {
 			hideConfirmDisableModal();
 			setStatusWaiting( false );
 		}
 	}, [ webAuthnEnabled, userId, userRecord, setGlobalNotice, hideConfirmDisableModal ] );
 
-	/**
-	 * Handle post-registration processing.
-	 */
-	const onRegisterSuccess = useCallback( async () => {
-		if ( ! webAuthnEnabled ) {
-			await toggleProvider();
-		}
-
-		updateFlow( 'manage' );
-		onKeyAdd();
-	}, [ webAuthnEnabled, toggleProvider, updateFlow, onKeyAdd ] );
-
-	if ( 'register' === flow ) {
-		return (
-			<Flex className="wporg-2fa__webauthn-register" direction="column">
-				<RegisterKey
-					onSuccess={ onRegisterSuccess }
-					onCancel={ () => updateFlow( 'manage' ) }
-				/>
-			</Flex>
-		);
-	}
-
 	return (
 		<>
-			<p className="wporg-2fa__screen-intro">
-				A security key is a physical or software-based device that adds an extra layer of
-				authentication and protection to online accounts. It generates unique codes or
-				cryptographic signatures to verify the user&apos;s identity, offering stronger
-				security than passwords alone.
-			</p>
+			<p className="wporg-2fa__screen-intro">{ getIntro() }</p>
 
 			{ keys.length > 0 && <ListKeys /> }
 
 			<div className="wporg-2fa__submit-actions">
-				<Button variant="primary" onClick={ () => updateFlow( 'register' ) }>
-					Register new key
+				<Button
+					variant="primary"
+					onClick={ createPasskey }
+					disabled={ creating }
+					isBusy={ creating }
+				>
+					{ creating ? 'Follow your browser’s instructions…' : 'Create a passkey' }
 				</Button>
 
 				{ keys.length > 0 && (
@@ -136,10 +182,7 @@ export default function WebAuthn( { onKeyAdd = () => {} } ) {
 						disabled={ statusWaiting }
 						isBusy={ statusWaiting && ! webAuthnEnabled }
 					>
-						{ `${
-							// eslint-disable-next-line no-nested-ternary
-							statusWaiting ? 'Enabling' : webAuthnEnabled ? 'Disable' : 'Enable'
-						} security keys` }
+						{ webAuthnEnabled ? 'Turn off passkeys' : 'Turn on passkeys' }
 					</Button>
 				) }
 			</div>
@@ -153,7 +196,6 @@ export default function WebAuthn( { onKeyAdd = () => {} } ) {
 
 			{ confirmingDisable && (
 				<ConfirmDisableKeys
-					error={ statusError }
 					disabling={ statusWaiting }
 					onClose={ hideConfirmDisableModal }
 					onConfirm={ toggleProvider }
@@ -164,7 +206,7 @@ export default function WebAuthn( { onKeyAdd = () => {} } ) {
 }
 
 /**
- * Prompt the user to confirm they want to disable security keys.
+ * Prompt the user to confirm they want to turn off passkeys.
  *
  * @param {Object}   props
  * @param {Function} props.onConfirm
@@ -174,12 +216,13 @@ export default function WebAuthn( { onKeyAdd = () => {} } ) {
 function ConfirmDisableKeys( { onConfirm, onClose, disabling } ) {
 	return (
 		<Modal
-			title={ `Disable security keys` }
+			title="Turn off passkeys"
 			className="wporg-2fa__confirm-disable-keys"
 			onRequestClose={ onClose }
 		>
 			<p className="wporg-2fa__screen-intro">
-				Are you sure you want to disable security keys?
+				Are you sure you want to turn off passkeys? You won&apos;t be able to log in with
+				them until you turn them back on.
 			</p>
 
 			{ disabling ? (
@@ -189,7 +232,7 @@ function ConfirmDisableKeys( { onConfirm, onClose, disabling } ) {
 			) : (
 				<div className="wporg-2fa__submit-actions">
 					<Button variant="primary" isDestructive onClick={ onConfirm }>
-						Disable security keys
+						Turn off passkeys
 					</Button>
 
 					<Button variant="secondary" onClick={ onClose }>

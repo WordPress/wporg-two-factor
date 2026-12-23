@@ -34,7 +34,7 @@ export default function BackupCodes( { onSuccess = () => {} } ) {
 			<Notice status="error" isDismissible={ false }>
 				<Icon icon={ closeSmall } />
 				Please
-				<ScreenLink screen="home" anchorText="enable a Two-Factor security key or app" />
+				<ScreenLink screen="home" anchorText="set up a passkey or a two-factor app" />
 				before enabling backup codes.
 			</Notice>
 		);
@@ -117,9 +117,9 @@ function Setup( { setGenerating, onSuccess } ) {
 
 				<Notice status="warning" isDismissible={ false }>
 					<Icon icon={ caution } className="wporg-2fa__print-codes-warning" />
-					Without access to the one-time password app or a backup code, you will lose
-					access to your account. Once you navigate away from this page, you will not be
-					be able to view these codes again.
+					Without your passkey, authenticator app, or a backup code, you will lose access
+					to your account. Once you navigate away from this page, you will not be able to
+					view these codes again.
 				</Notice>
 			</div>
 

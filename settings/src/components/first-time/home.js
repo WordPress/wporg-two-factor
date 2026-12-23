@@ -5,8 +5,21 @@
 import { useState } from '@wordpress/element';
 import { Button, Flex } from '@wordpress/components';
 
+/**
+ * Internal dependencies
+ */
+import { isPasskeyLoginEnabled } from '../../utilities/passkey-login';
+
 export default function Home( { onSelect } ) {
 	const [ selectedOption, setSelectedOption ] = useState( 'webauthn' );
+
+	const getPasskeyDescription = () => {
+		if ( ! isPasskeyLoginEnabled() ) {
+			return 'Confirm it’s you with your fingerprint, face, screen lock, or a security key.';
+		}
+
+		return 'Log in with your fingerprint, face, screen lock, or a security key. No password or codes.';
+	};
 
 	const handleOptionChange = ( event ) => {
 		setSelectedOption( event.target.value );
@@ -34,8 +47,8 @@ export default function Home( { onSelect } ) {
 						onChange={ handleOptionChange }
 					/>
 					<div>
-						<span>Set up security key</span>
-						<p>Use biometrics, digital cryptography, or hardware keys.</p>
+						<span>Passkey (recommended)</span>
+						<p>{ getPasskeyDescription() }</p>
 					</div>
 				</label>
 				<label className="wporg-2fa__first-time-default-item">
@@ -48,8 +61,8 @@ export default function Home( { onSelect } ) {
 						onChange={ handleOptionChange }
 					/>
 					<div>
-						<span>Set up an authenticator app</span>
-						<p>Use an application to get two-factor authentication codes.</p>
+						<span>Authenticator app</span>
+						<p>Enter a code from an app after your password.</p>
 					</div>
 				</label>
 			</form>
