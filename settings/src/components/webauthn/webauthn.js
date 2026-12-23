@@ -10,7 +10,7 @@ import apiFetch from '@wordpress/api-fetch';
  * Internal dependencies
  */
 import { GlobalContext } from '../../script';
-import { refreshRecord } from '../../utilities/common';
+import { getErrorMessage, refreshRecord } from '../../utilities/common';
 import { getPasskeyName } from '../../utilities/passkey-name';
 import {
 	preparePublicKeyCreationOptions,
@@ -63,7 +63,7 @@ export default function WebAuthn( { onKeyAdd } ) {
 			const credential = await navigator.credentials.create( {
 				publicKey: {
 					...preparePublicKeyCreationOptions( options ),
-					extensions: { credProps: true },
+					extensions: { credProps: true }, // Tells the server whether the key can log in alone.
 				},
 			} );
 
@@ -74,10 +74,18 @@ export default function WebAuthn( { onKeyAdd } ) {
 				credential: JSON.stringify( preparePublicKeyCredential( credential ) ),
 			} );
 
-			const { '2fa_webauthn_keys': newKeys } = await refreshRecord( userRecord );
-			const canLogIn =
-				false !== credential.getClientExtensionResults().credProps?.rk &&
-				newKeys.find( ( key ) => key.credential_id === credential.id )?.can_log_in;
+			let newKeys;
+			try {
+				( { '2fa_webauthn_keys': newKeys } = await refreshRecord( userRecord ) );
+			} catch {
+				// The passkey is saved, but the next screen would still ask for one.
+				setGlobalNotice( 'Passkey created. Reload the page to continue.' );
+				return;
+			}
+
+			const canLogIn = newKeys.find(
+				( key ) => key.credential_id === credential.id
+			)?.can_log_in;
 
 			if ( ! isPasskeyLoginEnabled() ) {
 				onKeyAdd( 'Passkey created.' );
@@ -92,9 +100,7 @@ export default function WebAuthn( { onKeyAdd } ) {
 				);
 			}
 		} catch ( error ) {
-			setStatusError(
-				CREATE_ERRORS[ error?.name ] || error?.message || error?.responseJSON?.data || error
-			);
+			setStatusError( CREATE_ERRORS[ error?.name ] || getErrorMessage( error ) );
 		} finally {
 			setCreating( false );
 		}
@@ -146,7 +152,7 @@ export default function WebAuthn( { onKeyAdd } ) {
 			await refreshRecord( userRecord );
 			setGlobalNotice( `Passkeys are turned ${ webAuthnEnabled ? 'off' : 'on' }.` );
 		} catch ( error ) {
-			setStatusError( error?.message || error?.responseJSON?.data || error );
+			setStatusError( getErrorMessage( error ) );
 		} finally {
 			hideConfirmDisableModal();
 			setStatusWaiting( false );

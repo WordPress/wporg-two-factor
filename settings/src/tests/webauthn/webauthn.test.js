@@ -101,25 +101,53 @@ describe( 'WebAuthn', () => {
 			expect( onKeyAdd ).toHaveBeenCalledWith( expect.stringContaining( 'Next time' ) );
 		} );
 
-		it.each( [
-			[ 'the server does not trust it yet', {}, [ { ...key, can_log_in: false } ] ],
-			[ 'it cannot be found on its own', { credProps: { rk: false } }, [ key ] ],
-		] )(
-			'does not promise a login without a password if %s',
-			async ( name, extensionResults, updatedKeys ) => {
-				create.mockResolvedValue( createCredential( extensionResults ) );
-				renderScreen(
-					[],
-					vi.fn().mockResolvedValue( { '2fa_webauthn_keys': updatedKeys } )
-				);
-				fireEvent.click( screen.getByText( 'Create a passkey' ) );
+		it( 'does not promise a login without a password if the server does not trust it', async () => {
+			const untrusted = { ...key, can_log_in: false };
+			renderScreen( [], vi.fn().mockResolvedValue( { '2fa_webauthn_keys': [ untrusted ] } ) );
+			fireEvent.click( screen.getByText( 'Create a passkey' ) );
 
-				await waitFor( () => expect( onKeyAdd ).toHaveBeenCalled() );
-				expect( onKeyAdd ).toHaveBeenCalledWith(
-					expect.stringContaining( 'after your password' )
-				);
-			}
-		);
+			await waitFor( () => expect( onKeyAdd ).toHaveBeenCalled() );
+			expect( onKeyAdd ).toHaveBeenCalledWith(
+				expect.stringContaining( 'after your password' )
+			);
+		} );
+
+		it( 'asks the browser whether it can log in alone, and tells the server', async () => {
+			create.mockResolvedValue( createCredential( { credProps: { rk: false } } ) );
+			renderScreen( [] );
+			fireEvent.click( screen.getByText( 'Create a passkey' ) );
+
+			await waitFor( () => expect( onKeyAdd ).toHaveBeenCalled() );
+			expect( create.mock.calls[ 0 ][ 0 ].publicKey.extensions ).toEqual( {
+				credProps: true,
+			} );
+			expect(
+				JSON.parse( post.mock.lastCall[ 1 ].credential ).clientExtensionResults
+			).toEqual( { credProps: { rk: false } } );
+		} );
+
+		it( 'reports a created passkey even if the account cannot be refreshed', async () => {
+			renderScreen( [], vi.fn().mockRejectedValue( new Error( 'Offline' ) ) );
+			fireEvent.click( screen.getByText( 'Create a passkey' ) );
+
+			await waitFor( () =>
+				expect( setGlobalNotice ).toHaveBeenLastCalledWith(
+					expect.stringContaining( 'Passkey created' )
+				)
+			);
+			expect( onKeyAdd ).not.toHaveBeenCalled();
+			expect( screen.queryByText( 'Offline' ) ).toBeNull();
+		} );
+
+		it( 'shows an error when the server cannot be reached', async () => {
+			post.mockRejectedValue( { status: 0, statusText: 'error' } );
+			renderScreen( [] );
+			fireEvent.click( screen.getByText( 'Create a passkey' ) );
+
+			const selector = '.components-notice__content';
+			expect( await screen.findByText( /Something went wrong/, { selector } ) ).toBeTruthy();
+			expect( create ).not.toHaveBeenCalled();
+		} );
 
 		it( 'does not mention the login page while passkey login is switched off', async () => {
 			document.body.dataset.passkeyLogin = 'off';
@@ -208,6 +236,16 @@ describe( 'WebAuthn', () => {
 			fireEvent.click( screen.getByText( 'Save' ) );
 
 			expect( post ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'shows an error in the dialog when the server cannot be reached', async () => {
+			post.mockRejectedValue( { status: 0, statusText: 'error' } );
+			renderScreen( [ key ] );
+			fireEvent.click( screen.getByText( 'Delete' ) );
+			fireEvent.click( screen.getByRole( 'button', { name: 'Delete passkey' } ) );
+
+			const selector = '.components-notice__content';
+			expect( await screen.findByText( /Something went wrong/, { selector } ) ).toBeTruthy();
 		} );
 
 		it( 'keeps the passkey in the browser if it could not be deleted', async () => {

@@ -20,6 +20,24 @@ export function refreshRecord( userRecord ) {
 }
 
 /**
+ * Get a message to show for a failed request.
+ *
+ * `wp.ajax` rejects with whatever the server sent, or with the whole request if that wasn't JSON or never arrived.
+ * React can't render those.
+ *
+ * @param {Error|Object|string|number} error What the request was rejected with.
+ *
+ * @return {string} The message.
+ */
+export function getErrorMessage( error ) {
+	const message = error?.responseJSON?.data || error?.message || error;
+
+	return message && 'string' === typeof message
+		? message
+		: 'Something went wrong. Please try again.';
+}
+
+/**
  * Return the URL if it points at wordpress.org, or one of its subdomains, over HTTPS.
  *
  * Both halves are required: the scheme must be `https:`, and the host must be `wordpress.org` itself or a

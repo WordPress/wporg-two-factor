@@ -1,7 +1,12 @@
 /**
  * Local dependencies
  */
-import { refreshRecord, getWordPressOrgUrl, getScreenFromUrl } from '../../utilities/common';
+import {
+	refreshRecord,
+	getErrorMessage,
+	getWordPressOrgUrl,
+	getScreenFromUrl,
+} from '../../utilities/common';
 
 describe( 'refreshRecord', () => {
 	let mockRecord;
@@ -80,5 +85,24 @@ describe( 'getScreenFromUrl', () => {
 		[ '?screen=TOTP', true, 'home' ],
 	] )( 'resolves %p (onboarding: %p) to %p', ( search, isOnboarding, expected ) => {
 		expect( getScreenFromUrl( url( search ), isOnboarding ) ).toBe( expected );
+	} );
+} );
+
+describe( 'getErrorMessage', () => {
+	it.each( [
+		[ 'an error', new Error( 'Offline' ), 'Offline' ],
+		[ 'a string', 'Key name cannot be empty.', 'Key name cannot be empty.' ],
+		[ 'an error response', { responseJSON: { data: 'Bad request.' } }, 'Bad request.' ],
+	] )( 'returns the message of %s', ( name, error, message ) => {
+		expect( getErrorMessage( error ) ).toBe( message );
+	} );
+
+	it.each( [
+		[ 'a request that never arrived', { status: 0, statusText: 'error' } ],
+		[ 'a response that is not a message', { responseJSON: { data: [ { code: 'failed' } ] } } ],
+		[ 'a rejected nonce', -1 ],
+		[ 'nothing', undefined ],
+	] )( 'returns something readable for %s', ( name, error ) => {
+		expect( getErrorMessage( error ) ).toBe( 'Something went wrong. Please try again.' );
 	} );
 } );

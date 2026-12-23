@@ -9,7 +9,7 @@ import { Icon, closeSmall } from '@wordpress/icons';
  * Internal dependencies
  */
 import { GlobalContext } from '../../script';
-import { refreshRecord } from '../../utilities/common';
+import { getErrorMessage, refreshRecord } from '../../utilities/common';
 import { isPasskeyLoginEnabled } from '../../utilities/passkey-login';
 
 /**
@@ -59,8 +59,7 @@ export default function ListKeys() {
 
 				return true;
 			} catch ( error ) {
-				// The endpoint returns some errors as a string, but others as an object.
-				setModalError( error?.responseJSON?.data || error?.message || error );
+				setModalError( getErrorMessage( error ) );
 
 				return false;
 			} finally {
