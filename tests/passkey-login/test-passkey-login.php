@@ -341,24 +341,24 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	/**
 	 * Get answers that must not log anyone in.
 	 *
-	 * @return array<string, array{ array, 1?: string }>
+	 * @return array<string, array{ string, array, 2?: string }>
 	 */
 	public static function data_bad_answers(): array {
 		return array(
-			'user was not verified'       => array( array( 'flags' => self::TOUCHED ) ),
-			'user was not present'        => array( array( 'flags' => self::VERIFIED ) ),
-			'signed on a sibling site'    => array( array( 'origin' => 'https://make.example.org' ) ),
-			'signed on another site'      => array( array( 'origin' => 'https://evil.example' ) ),
-			'signed for another site'     => array( array( 'rp_id' => 'evil.example' ) ),
-			'signed in a foreign frame'   => array( array( 'client_data' => array( 'crossOrigin' => true ) ) ),
-			'signed for registering'      => array( array( 'client_data' => array( 'type' => 'webauthn.create' ) ) ),
-			'no user handle'              => array( array( 'user_handle' => '' ) ),
-			'user handle of someone else' => array( array( 'user_handle' => self::encode( 'someone else' ) ) ),
-			'challenge from elsewhere'    => array( array( 'client_data' => array( 'challenge' => self::encode( str_repeat( 'a', 56 ) ) ) ) ),
-			'empty challenge'             => array( array( 'client_data' => array( 'challenge' => '' ) ) ),
-			'posted from nowhere'         => array( array(), '' ),
-			'posted from another site'    => array( array(), 'https://evil.example' ),
-			'posted from a sandbox'       => array( array(), 'null' ),
+			'user was not verified'       => array( 'passkey_invalid', array( 'flags' => self::TOUCHED ) ),
+			'user was not present'        => array( 'passkey_invalid', array( 'flags' => self::VERIFIED ) ),
+			'signed on a sibling site'    => array( 'passkey_invalid', array( 'origin' => 'https://make.example.org' ) ),
+			'signed on another site'      => array( 'passkey_invalid', array( 'origin' => 'https://evil.example' ) ),
+			'signed for another site'     => array( 'passkey_invalid', array( 'rp_id' => 'evil.example' ) ),
+			'signed in a foreign frame'   => array( 'passkey_wrong_origin', array( 'client_data' => array( 'crossOrigin' => true ) ) ),
+			'signed for registering'      => array( 'passkey_invalid', array( 'client_data' => array( 'type' => 'webauthn.create' ) ) ),
+			'no user handle'              => array( 'passkey_no_user_handle', array( 'user_handle' => '' ) ),
+			'user handle of someone else' => array( 'passkey_invalid', array( 'user_handle' => self::encode( 'someone else' ) ) ),
+			'challenge from elsewhere'    => array( 'passkey_wrong_challenge', array( 'client_data' => array( 'challenge' => self::encode( str_repeat( 'a', 56 ) ) ) ) ),
+			'empty challenge'             => array( 'passkey_wrong_challenge', array( 'client_data' => array( 'challenge' => '' ) ) ),
+			'posted from nowhere'         => array( 'passkey_wrong_origin', array(), '' ),
+			'posted from another site'    => array( 'passkey_wrong_origin', array(), 'https://evil.example' ),
+			'posted from a sandbox'       => array( 'passkey_wrong_origin', array(), 'null' ),
 		);
 	}
 
@@ -367,15 +367,29 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_bad_answers
 	 *
+	 * @param string      $code      The expected error code.
 	 * @param array       $overrides What is wrong with the answer.
 	 * @param string|null $origin    The page the browser says the form was posted from.
 	 */
-	public function test_refuses_bad_answers( array $overrides, ?string $origin = null ): void {
-		$this->assert_refused( 'passkey_failed', $this->log_in( $this->answer( $overrides ), $origin ) );
+	public function test_refuses_bad_answers( string $code, array $overrides, ?string $origin = null ): void {
+		$this->assert_refused( $code, $this->log_in( $this->answer( $overrides ), $origin ) );
 
 		// Anyone can send a bad answer, so it must not slow down the owner's next login.
 		$this->assertSame( '', get_user_meta( $this->user->ID, Two_Factor_Core::USER_FAILED_LOGIN_ATTEMPTS_KEY, true ) );
 		$this->assertSame( '', get_user_meta( $this->user->ID, Two_Factor_Core::USER_RATE_LIMIT_KEY, true ) );
+	}
+
+	/**
+	 * The reason is for the stats. Whoever sent the answer reads the same message every time.
+	 */
+	public function test_does_not_tell_why_an_answer_is_bad(): void {
+		$messages = array(
+			$this->log_in( '' )->get_error_message(),
+			$this->log_in( $this->answer(), 'https://evil.example' )->get_error_message(),
+			$this->log_in( $this->answer( array( 'user_handle' => '' ) ) )->get_error_message(),
+		);
+
+		$this->assertCount( 1, array_unique( $messages ) );
 	}
 
 	/**
@@ -384,7 +398,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	public function test_refuses_forged_signatures(): void {
 		$forged = array_merge( $this->create_passkey(), array( 'id' => $this->passkey['id'] ) );
 
-		$this->assert_refused( 'passkey_failed', $this->log_in( $this->answer( array( 'passkey' => $forged ) ) ) );
+		$this->assert_refused( 'passkey_invalid', $this->log_in( $this->answer( array( 'passkey' => $forged ) ) ) );
 	}
 
 	/**
@@ -404,14 +418,14 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Nonsense gets the same error as any other bad answer.
+	 * Nonsense is refused like any other bad answer.
 	 *
 	 * @dataProvider data_malformed_answers
 	 *
 	 * @param string $answer The answer.
 	 */
 	public function test_refuses_malformed_answers( string $answer ): void {
-		$this->assert_refused( 'passkey_failed', $this->log_in( $answer ) );
+		$this->assert_refused( 'passkey_invalid', $this->log_in( $answer ) );
 	}
 
 	/**
@@ -431,7 +445,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 		wp_using_ext_object_cache( $had_object_cache );
 
 		$this->assertInstanceOf( WP_User::class, $first );
-		$this->assert_refused( 'passkey_failed', $second );
+		$this->assert_refused( 'passkey_replayed', $second );
 	}
 
 	/**
@@ -441,10 +455,10 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 		$expired   = str_repeat( 'a', 16 ) . pack( 'J', time() - 1 );
 		$signature = sign_challenge( $expired );
 
-		$this->assert_refused( 'passkey_failed', $this->log_in( $this->answer( array(), self::encode( $expired . $signature ) ) ) );
+		$this->assert_refused( 'passkey_expired', $this->log_in( $this->answer( array(), self::encode( $expired . $signature ) ) ) );
 
 		$extended = str_repeat( 'a', 16 ) . pack( 'J', time() + HOUR_IN_SECONDS );
-		$this->assert_refused( 'passkey_failed', $this->log_in( $this->answer( array(), self::encode( $extended . $signature ) ) ) );
+		$this->assert_refused( 'passkey_wrong_challenge', $this->log_in( $this->answer( array(), self::encode( $extended . $signature ) ) ) );
 	}
 
 	/**
@@ -455,7 +469,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 		$result                        = $this->log_in( '' );
 		unset( $_COOKIE[ SECURE_AUTH_COOKIE ] );
 
-		$this->assert_refused( 'passkey_failed', $result );
+		$this->assert_refused( 'passkey_invalid', $result );
 	}
 
 	/**
@@ -476,7 +490,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->users, array( 'user_login' => 'two  spaces' ), array( 'ID' => $this->user->ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Core doesn't create such usernames anymore.
 		clean_user_cache( $this->user );
 
-		$this->assert_refused( 'passkey_failed', $this->log_in( $this->answer() ) );
+		$this->assert_refused( 'passkey_wrong_username', $this->log_in( $this->answer() ) );
 	}
 
 	/**
@@ -512,15 +526,16 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	/**
 	 * Enter the second factor after the password, with the passkey.
 	 *
-	 * @param int $flags What the authenticator did.
+	 * @param int   $flags     What the authenticator did.
+	 * @param array $overrides What else to do differently. See answer().
 	 * @return bool
 	 */
-	private function validate_second_factor( int $flags ): bool {
+	private function validate_second_factor( int $flags, array $overrides = array() ): bool {
 		$options = AuthenticationOptions::createForUser( WebAuthn_User::get_for( $this->user )->getUserHandle() );
 		$context = Utils::create_webauthn_server()->startAuthentication( $options )->getContext();
 		Context_Store::save( $this->user->ID, $context );
 
-		$_POST['webauthn_response'] = wp_slash( $this->answer( array( 'flags' => $flags ), $context->getChallenge()->getBase64Url() ) );
+		$_POST['webauthn_response'] = wp_slash( $this->answer( array( 'flags' => $flags ) + $overrides, $context->getChallenge()->getBase64Url() ) );
 
 		return Two_Factor_Core::get_providers()['TwoFactor_Provider_WebAuthn']->validate_authentication( $this->user );
 	}
@@ -537,6 +552,16 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->validate_second_factor( self::TOUCHED | self::VERIFIED ) );
 		$this->assertInstanceOf( WP_User::class, $this->log_in( $this->answer() ) );
+	}
+
+	/**
+	 * A key that doesn't name its user can't log in alone, so using it as the second factor doesn't change that.
+	 */
+	public function test_second_factor_without_a_user_handle_does_not_trust_the_key(): void {
+		delete_user_meta( $this->user->ID, TRUSTED_META_KEY );
+
+		$this->assertTrue( $this->validate_second_factor( self::TOUCHED | self::VERIFIED, array( 'user_handle' => '' ) ) );
+		$this->assertFalse( is_trusted( $this->user->ID, self::encode( $this->passkey['id'] ) ) );
 	}
 
 	/**
@@ -661,13 +686,15 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	/**
 	 * Get who adds a passkey how, and whether it may log in on its own.
 	 *
-	 * @return array<string, array{ bool, int, bool }>
+	 * @return array<string, array{ bool, int, array, bool }>
 	 */
 	public static function data_new_passkeys(): array {
 		return array(
-			'by its owner, verified'     => array( true, self::TOUCHED | self::VERIFIED, true ),
-			'by its owner, only touched' => array( true, self::TOUCHED, false ),
-			'by someone else, verified'  => array( false, self::TOUCHED | self::VERIFIED, false ),
+			'by its owner, verified'        => array( true, self::TOUCHED | self::VERIFIED, array( 'credProps' => array( 'rk' => true ) ), true ),
+			'in a browser that says little' => array( true, self::TOUCHED | self::VERIFIED, array(), true ),
+			'without knowing its user'      => array( true, self::TOUCHED | self::VERIFIED, array( 'credProps' => array( 'rk' => false ) ), false ),
+			'by its owner, only touched'    => array( true, self::TOUCHED, array( 'credProps' => array( 'rk' => true ) ), false ),
+			'by someone else, verified'     => array( false, self::TOUCHED | self::VERIFIED, array( 'credProps' => array( 'rk' => true ) ), false ),
 		);
 	}
 
@@ -676,11 +703,12 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_new_passkeys
 	 *
-	 * @param bool $is_owner Whether the user adds it to their own account.
-	 * @param int  $flags    What the authenticator did.
-	 * @param bool $expected Whether the passkey may log in on its own.
+	 * @param bool  $is_owner   Whether the user adds it to their own account.
+	 * @param int   $flags      What the authenticator did.
+	 * @param array $extensions What the browser says about the passkey.
+	 * @param bool  $expected   Whether the passkey may log in on its own.
 	 */
-	public function test_adding_a_passkey( bool $is_owner, int $flags, bool $expected ): void {
+	public function test_adding_a_passkey( bool $is_owner, int $flags, array $extensions, bool $expected ): void {
 		$context   = get_authentication_context();
 		$passkey   = $this->create_passkey();
 		$auth_data = hash( 'sha256', $context->getRpId(), true ) . chr( $flags | self::NEW_KEY ) . pack( 'N', 0 ) .
@@ -708,7 +736,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 						),
 						'attestationObject' => self::encode( CborEncoder::encodeMap( $attestation ) ),
 					),
-					'clientExtensionResults' => array(),
+					'clientExtensionResults' => $extensions,
 				)
 			)
 		);
@@ -773,10 +801,11 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 		);
 
 		$this->log_in( '' );
+		$this->log_in( $this->answer(), 'https://evil.example' );
 		$this->log_in_with_password( $this->user, 'password', $this->get_token() );
 		$this->log_in( $this->answer() );
 
-		$this->assertSame( array( 'passkey_failed', 'empty_password', 'logged_in_with_password', 'logged_in' ), $outcomes );
+		$this->assertSame( array( 'passkey_invalid', 'passkey_wrong_origin', 'empty_password', 'logged_in_with_password', 'logged_in' ), $outcomes );
 	}
 
 	/**

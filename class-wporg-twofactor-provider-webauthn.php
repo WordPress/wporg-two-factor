@@ -116,9 +116,11 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput, WordPress.Security.NonceVerification.Missing -- Its signature was just verified.
 		$credential = JsonConverter::decodeAssertionString( wp_unslash( $_POST['webauthn_response'] ) );
-		$auth_data  = new AuthenticatorData( $credential->getResponse()->asAssertionResponse()->getAuthenticatorData() );
+		$response   = $credential->getResponse()->asAssertionResponse();
+		$auth_data  = new AuthenticatorData( $response->getAuthenticatorData() );
 
-		if ( $auth_data->isUserVerified() ) {
+		// Keys that need to be told whose they are can't log in alone. They don't name their user.
+		if ( $auth_data->isUserVerified() && $response->getUserHandle() ) {
 			Passkey_Login\trust( $user->ID, $credential->getRawId()->getBase64Url() );
 		}
 
@@ -202,11 +204,15 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 	 */
 	public function key_registered( $suppress_output, $user, $key ) {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput, WordPress.Security.NonceVerification.Missing -- The WebAuthn plugin just verified it.
-		$response  = JsonConverter::decodeAttestationString( wp_unslash( $_POST['credential'] ) )->getResponse()->asAttestationResponse();
-		$auth_data = new AuthenticatorData( AttestationObject::parse( $response->getAttestationObject() )->getAuthenticatorData() );
+		$credential = JsonConverter::decodeAttestationString( wp_unslash( $_POST['credential'] ) );
+		$response   = $credential->getResponse()->asAttestationResponse();
+		$auth_data  = new AuthenticatorData( AttestationObject::parse( $response->getAttestationObject() )->getAuthenticatorData() );
+
+		// False if the key needs to be told whose it is, so that it can't log in alone. Not every browser says so.
+		$is_discoverable = $credential->getClientExtensionResults()['credProps']['rk'] ?? null;
 
 		// A key that someone else added must not become a way for them to log in as this user.
-		if ( get_current_user_id() === $user->ID && $auth_data->isUserVerified() ) {
+		if ( get_current_user_id() === $user->ID && $auth_data->isUserVerified() && false !== $is_discoverable ) {
 			Passkey_Login\trust( $user->ID, $key['credential_id'] );
 		}
 

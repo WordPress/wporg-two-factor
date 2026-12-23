@@ -48,13 +48,6 @@ const CHALLENGE_LIFETIME = HOUR_IN_SECONDS;
  */
 const VERIFIED_TRANSIENT = 'wporg_passkey_verified_';
 
-/**
- * Name of the cookie that keeps the passkey dialog from opening by itself right after logging out.
- *
- * @var string
- */
-const LOGGED_OUT_COOKIE = 'wporg_passkey_logged_out';
-
 // Challenges that were used on one site must not work on another.
 wp_cache_add_global_groups( 'wporg_passkey' );
 
@@ -101,16 +94,23 @@ function sign_challenge( string $payload ): string {
 }
 
 /**
- * Check that a challenge was created here and hasn't expired.
+ * Check that a challenge was created here.
  *
  * @param string $challenge The challenge.
  * @return bool
  */
-function is_valid_challenge( string $challenge ): bool {
-	$payload = substr( $challenge, 0, 24 );
+function is_own_challenge( string $challenge ): bool {
+	return hash_equals( sign_challenge( substr( $challenge, 0, 24 ) ), substr( $challenge, 24 ) );
+}
 
-	return hash_equals( sign_challenge( $payload ), substr( $challenge, 24 ) ) &&
-		unpack( 'J', $payload, 16 )[1] > time();
+/**
+ * Check whether a challenge that was created here has expired.
+ *
+ * @param string $challenge The challenge.
+ * @return bool
+ */
+function is_expired_challenge( string $challenge ): bool {
+	return unpack( 'J', $challenge, 16 )[1] <= time();
 }
 
 /**
@@ -221,7 +221,7 @@ function handle_login(): void {
 			if ( ! is_wp_error( $user ) ) {
 				// Core sanitizes usernames. If that turned it into another one, the wrong account was checked above.
 				$checked = get_user_by( 'login', $user_login );
-				$user    = $checked && $checked->ID === $user->ID ? $user : get_generic_error();
+				$user    = $checked && $checked->ID === $user->ID ? $user : get_generic_error( 'passkey_wrong_username' );
 			}
 
 			if ( ! is_wp_error( $user ) ) {
@@ -262,7 +262,7 @@ function verify_passkey( string $answer ) {
 
 	// Browsers always name the page a form was posted from. This keeps other sites from logging someone into a foreign account.
 	if ( $context->getOrigin()->toString() !== sanitize_text_field( wp_unslash( $_SERVER['HTTP_ORIGIN'] ?? '' ) ) ) {
-		return get_generic_error();
+		return get_generic_error( 'passkey_wrong_origin' );
 	}
 
 	try {
@@ -271,13 +271,21 @@ function verify_passkey( string $answer ) {
 		$client_data = json_decode( $response->getClientDataJson(), true );
 		$challenge   = ByteBuffer::fromBase64Url( $response->getParsedClientData()->getChallenge() );
 
+		if ( ! is_own_challenge( $challenge->getBinaryString() ) ) {
+			return get_generic_error( 'passkey_wrong_challenge' );
+		}
+
+		if ( is_expired_challenge( $challenge->getBinaryString() ) ) {
+			return get_generic_error( 'passkey_expired' );
+		}
+
 		// The library doesn't look at `crossOrigin`, and accepts answers without a user handle.
-		if (
-			! is_valid_challenge( $challenge->getBinaryString() ) ||
-			! empty( $client_data['crossOrigin'] ) ||
-			! $response->getUserHandle()
-		) {
-			return get_generic_error();
+		if ( ! empty( $client_data['crossOrigin'] ) ) {
+			return get_generic_error( 'passkey_wrong_origin' );
+		}
+
+		if ( ! $response->getUserHandle() ) {
+			return get_generic_error( 'passkey_no_user_handle' );
 		}
 
 		$store         = new WebAuthn_Credential_Store();
@@ -299,16 +307,16 @@ function verify_passkey( string $answer ) {
 		$context->setUserVerificationRequired( true );
 		Utils::create_webauthn_server()->finishAuthentication( $credential, $context );
 	} catch ( \Throwable $e ) {
-		return get_generic_error();
+		return get_generic_error( 'passkey_invalid' );
 	}
 
 	if ( ! claim_challenge( $challenge->getBinaryString() ) ) {
-		return get_generic_error();
+		return get_generic_error( 'passkey_replayed' );
 	}
 
 	$user = WebAuthn_User::get_user_by_handle( UserHandle::fromBuffer( $response->getUserHandle() ) );
 	if ( ! $user || ! $user->exists() ) {
-		return get_generic_error();
+		return get_generic_error( 'passkey_no_user' );
 	}
 
 	if ( ! has_passkeys( $user ) ) {
@@ -424,10 +432,13 @@ function has_passkeys( \WP_User $user ): bool {
 /**
  * Get the error for everything that people can only solve by trying again.
  *
+ * They always see the same message. The code tells the reasons apart in the stats.
+ *
+ * @param string $code The error code.
  * @return \WP_Error
  */
-function get_generic_error(): \WP_Error {
-	return new \WP_Error( 'passkey_failed', __( 'We couldn’t log you in with that passkey. Please try again, or use your password.', 'wporg' ) );
+function get_generic_error( string $code ): \WP_Error {
+	return new \WP_Error( $code, __( 'We couldn’t log you in with that passkey. Please try again, or use your password.', 'wporg' ) );
 }
 
 /**
@@ -445,26 +456,6 @@ function skip_two_factor_prompt( \WP_User $user ): void {
 		2
 	);
 }
-
-/**
- * Keep the passkey dialog from opening by itself for a moment, so that logging out doesn't offer to log right back in.
- *
- * @codeCoverageIgnore
- */
-function set_logged_out_cookie(): void {
-	setcookie(
-		LOGGED_OUT_COOKIE,
-		'1',
-		array(
-			'expires'  => time() + 10,
-			'path'     => '/',
-			'domain'   => (string) COOKIE_DOMAIN,
-			'secure'   => is_ssl(),
-			'samesite' => 'Lax',
-		)
-	);
-}
-add_action( 'wp_logout', __NAMESPACE__ . '\set_logged_out_cookie' );
 
 /**
  * Whether a passkey may log in without the password.
