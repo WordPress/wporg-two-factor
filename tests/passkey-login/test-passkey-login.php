@@ -512,15 +512,16 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	/**
 	 * Enter the second factor after the password, with the passkey.
 	 *
-	 * @param int $flags What the authenticator did.
+	 * @param int   $flags     What the authenticator did.
+	 * @param array $overrides What else to do differently. See answer().
 	 * @return bool
 	 */
-	private function validate_second_factor( int $flags ): bool {
+	private function validate_second_factor( int $flags, array $overrides = array() ): bool {
 		$options = AuthenticationOptions::createForUser( WebAuthn_User::get_for( $this->user )->getUserHandle() );
 		$context = Utils::create_webauthn_server()->startAuthentication( $options )->getContext();
 		Context_Store::save( $this->user->ID, $context );
 
-		$_POST['webauthn_response'] = wp_slash( $this->answer( array( 'flags' => $flags ), $context->getChallenge()->getBase64Url() ) );
+		$_POST['webauthn_response'] = wp_slash( $this->answer( array( 'flags' => $flags ) + $overrides, $context->getChallenge()->getBase64Url() ) );
 
 		return Two_Factor_Core::get_providers()['TwoFactor_Provider_WebAuthn']->validate_authentication( $this->user );
 	}
@@ -537,6 +538,16 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->validate_second_factor( self::TOUCHED | self::VERIFIED ) );
 		$this->assertInstanceOf( WP_User::class, $this->log_in( $this->answer() ) );
+	}
+
+	/**
+	 * A key that doesn't name its user can't log in alone, so using it as the second factor doesn't change that.
+	 */
+	public function test_second_factor_without_a_user_handle_does_not_trust_the_key(): void {
+		delete_user_meta( $this->user->ID, TRUSTED_META_KEY );
+
+		$this->assertTrue( $this->validate_second_factor( self::TOUCHED | self::VERIFIED, array( 'user_handle' => '' ) ) );
+		$this->assertFalse( is_trusted( $this->user->ID, self::encode( $this->passkey['id'] ) ) );
 	}
 
 	/**
@@ -661,13 +672,15 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	/**
 	 * Get who adds a passkey how, and whether it may log in on its own.
 	 *
-	 * @return array<string, array{ bool, int, bool }>
+	 * @return array<string, array{ bool, int, array, bool }>
 	 */
 	public static function data_new_passkeys(): array {
 		return array(
-			'by its owner, verified'     => array( true, self::TOUCHED | self::VERIFIED, true ),
-			'by its owner, only touched' => array( true, self::TOUCHED, false ),
-			'by someone else, verified'  => array( false, self::TOUCHED | self::VERIFIED, false ),
+			'by its owner, verified'        => array( true, self::TOUCHED | self::VERIFIED, array( 'credProps' => array( 'rk' => true ) ), true ),
+			'in a browser that says little' => array( true, self::TOUCHED | self::VERIFIED, array(), true ),
+			'without knowing its user'      => array( true, self::TOUCHED | self::VERIFIED, array( 'credProps' => array( 'rk' => false ) ), false ),
+			'by its owner, only touched'    => array( true, self::TOUCHED, array( 'credProps' => array( 'rk' => true ) ), false ),
+			'by someone else, verified'     => array( false, self::TOUCHED | self::VERIFIED, array( 'credProps' => array( 'rk' => true ) ), false ),
 		);
 	}
 
@@ -676,11 +689,12 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_new_passkeys
 	 *
-	 * @param bool $is_owner Whether the user adds it to their own account.
-	 * @param int  $flags    What the authenticator did.
-	 * @param bool $expected Whether the passkey may log in on its own.
+	 * @param bool  $is_owner   Whether the user adds it to their own account.
+	 * @param int   $flags      What the authenticator did.
+	 * @param array $extensions What the browser says about the passkey.
+	 * @param bool  $expected   Whether the passkey may log in on its own.
 	 */
-	public function test_adding_a_passkey( bool $is_owner, int $flags, bool $expected ): void {
+	public function test_adding_a_passkey( bool $is_owner, int $flags, array $extensions, bool $expected ): void {
 		$context   = get_authentication_context();
 		$passkey   = $this->create_passkey();
 		$auth_data = hash( 'sha256', $context->getRpId(), true ) . chr( $flags | self::NEW_KEY ) . pack( 'N', 0 ) .
@@ -708,7 +722,7 @@ class Test_Passkey_Login extends WP_UnitTestCase {
 						),
 						'attestationObject' => self::encode( CborEncoder::encodeMap( $attestation ) ),
 					),
-					'clientExtensionResults' => array(),
+					'clientExtensionResults' => $extensions,
 				)
 			)
 		);
