@@ -9,6 +9,8 @@ namespace WordPressdotorg\Two_Factor;
 
 use Two_Factor_Core;
 use WildWolf\WordPress\TwoFactorWebAuthn\WebAuthn_Provider as TwoFactor_Provider_WebAuthn; // \TwoFactor_Provider_WebAuthn is marked final.
+use WildWolf\WordPress\TwoFactorWebAuthn\Vendor\MadWizard\WebAuthn\Attestation\{ AttestationObject, AuthenticatorData };
+use WildWolf\WordPress\TwoFactorWebAuthn\Vendor\MadWizard\WebAuthn\Json\JsonConverter;
 use function WordPressdotorg\Two_Factor\{ after_provider_setup, after_provider_deactivated };
 
 /**
@@ -78,7 +80,51 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 	 * @return string
 	 */
 	public function get_alternative_provider_label() {
-		return __( 'Use your security key', 'wporg' );
+		return __( 'Use your passkey', 'wporg' );
+	}
+
+	/**
+	 * Print the prompt for the second factor, in the words the rest of WordPress.org uses.
+	 *
+	 * @param \WP_User $user The user who is logging in.
+	 */
+	public function authentication_page( $user ) {
+		$reword = static function ( $translation, $text ) {
+			$replacements = array(
+				'Please insert (and tap) your security key.' => __( 'Confirm it’s you with your passkey.', 'wporg' ),
+				'Retry' => __( 'Try again', 'wporg' ),
+			);
+
+			return $replacements[ $text ] ?? $translation;
+		};
+
+		add_filter( 'gettext_two-factor-provider-webauthn', $reword, 10, 2 );
+		parent::authentication_page( $user );
+		remove_filter( 'gettext_two-factor-provider-webauthn', $reword );
+	}
+
+	/**
+	 * Check the second factor, and let the passkey log in on its own from now on if it verified its user.
+	 *
+	 * @param \WP_User $user The user who is logging in or revalidating their session.
+	 * @return bool
+	 */
+	public function validate_authentication( $user ) {
+		if ( ! parent::validate_authentication( $user ) ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput, WordPress.Security.NonceVerification.Missing -- Its signature was just verified.
+		$credential = JsonConverter::decodeAssertionString( wp_unslash( $_POST['webauthn_response'] ) );
+		$response   = $credential->getResponse()->asAssertionResponse();
+		$auth_data  = new AuthenticatorData( $response->getAuthenticatorData() );
+
+		// Keys that need to be told whose they are can't log in alone. They don't name their user.
+		if ( $auth_data->isUserVerified() && $response->getUserHandle() ) {
+			Passkey_Login\trust( $user->ID, $credential->getRawId()->getBase64Url() );
+		}
+
+		return true;
 	}
 
 	/**
@@ -96,6 +142,9 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 
 		// Disable EdDSA support for keys, to enable Android NFC to work with modern keys.
 		add_action( 'wp_ajax_webauthn_preregister', array( $this, 'remove_eddsa_alg' ), 1 );
+
+		// Turn the provider on along with the new key, and tell the user about it.
+		add_filter( 'webauthn_register_key_suppress_output', array( $this, 'key_registered' ), 10, 3 );
 
 		// Extend the session revalidation after registering a new key.
 		add_action( 'wp_ajax_webauthn_register', array( $this, 'extend_revalidation' ), 1 );
@@ -143,6 +192,37 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 	}
 
 	/**
+	 * Finish setting up a new key, right after it was saved.
+	 *
+	 * Turning the provider on can't be left to the browser: if the page is closed before it gets there, the account has
+	 * a key but no two-factor authentication.
+	 *
+	 * @param bool     $suppress_output Whether to leave the key's table row out of the response.
+	 * @param \WP_User $user            The user the key belongs to.
+	 * @param array    $key             The saved key.
+	 * @return bool
+	 */
+	public function key_registered( $suppress_output, $user, $key ) {
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput, WordPress.Security.NonceVerification.Missing -- The WebAuthn plugin just verified it.
+		$credential = JsonConverter::decodeAttestationString( wp_unslash( $_POST['credential'] ) );
+		$response   = $credential->getResponse()->asAttestationResponse();
+		$auth_data  = new AuthenticatorData( AttestationObject::parse( $response->getAttestationObject() )->getAuthenticatorData() );
+
+		// False if the key needs to be told whose it is, so that it can't log in alone. Not every browser says so.
+		$is_discoverable = $credential->getClientExtensionResults()['credProps']['rk'] ?? null;
+
+		// A key that someone else added must not become a way for them to log in as this user.
+		if ( get_current_user_id() === $user->ID && $auth_data->isUserVerified() && false !== $is_discoverable ) {
+			Passkey_Login\trust( $user->ID, $key['credential_id'] );
+		}
+
+		Two_Factor_Core::enable_provider_for_user( $user->ID, 'TwoFactor_Provider_WebAuthn' );
+		Passkey_Login\send_added_email( $user, $key['name'] );
+
+		return $suppress_output;
+	}
+
+	/**
 	 * Extend the session revalidation after registering a new key.
 	 */
 	public function extend_revalidation() {
@@ -167,8 +247,12 @@ class WPORG_TwoFactor_Provider_WebAuthn extends TwoFactor_Provider_WebAuthn {
 			static function ( $output ) {
 				$json = json_decode( $output, true );
 				if ( ! empty( $json['success'] ) ) {
-					// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The WebAuthn plugin verified the nonce before reporting success.
-					after_provider_deactivated( absint( $_REQUEST['user_id'] ?? 0 ) );
+					// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The WebAuthn plugin verified the nonce before reporting success.
+					$user_id = absint( $_REQUEST['user_id'] ?? 0 );
+
+					after_provider_deactivated( $user_id );
+					delete_user_meta( $user_id, Passkey_Login\TRUSTED_META_KEY, sanitize_text_field( wp_unslash( $_REQUEST['handle'] ?? '' ) ) );
+					// phpcs:enable WordPress.Security.NonceVerification.Recommended
 				}
 
 				return $output;

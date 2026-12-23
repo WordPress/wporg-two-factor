@@ -26,6 +26,9 @@ if ( ! function_exists( 'is_special_user' ) ) {
 	}
 }
 
+// Mimics being behind the w.org proxy, where features that aren't launched yet can be tested.
+define( 'WPORG_PROXIED_REQUEST', true );
+
 require_once __DIR__ . '/pub/mu-plugins/loader.php';
 
 // Dev site only. wp-env defines WP_TESTS_DOMAIN there too, so look for the PHPUnit bootstrap instead.
@@ -46,6 +49,31 @@ if ( ! function_exists( 'tests_add_filter' ) ) {
 		'webauthn_app_id',
 		static function () {
 			return untrailingslashit( home_url() );
+		}
+	);
+
+	// Its second-factor prompt refuses to work over http too, though browsers allow it on localhost. URLs stay on http.
+	$keep_http = static function ( $url ) {
+		return preg_replace( '#^https:#', 'http:', $url );
+	};
+	add_action(
+		'login_header',
+		static function () use ( $keep_http ) {
+			if ( ! is_ssl() ) {
+				$_SERVER['HTTPS'] = 'on';
+				add_filter( 'set_url_scheme', $keep_http );
+				add_action(
+					'login_footer',
+					static function () use ( $keep_http ) {
+						unset( $_SERVER['HTTPS'] );
+						remove_filter( 'set_url_scheme', $keep_http );
+
+						// For keys from before WebAuthn. Browsers only accept it with https.
+						wp_add_inline_script( 'webauthn-login', 'delete tfa_webauthn.options.extensions;', 'before' );
+					},
+					0
+				);
+			}
 		}
 	);
 

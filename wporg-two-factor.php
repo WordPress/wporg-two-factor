@@ -54,6 +54,8 @@ function load_webauthn_plugin() {
 
 	// Init the WebAuthn plugin early, this ensures the provider is registered in time for our filters.
 	WebAuthn_Plugin::instance()->init();
+
+	require_once __DIR__ . '/passkey-login/index.php';
 }
 load_webauthn_plugin();
 

@@ -46,6 +46,9 @@ export default function RegisterKey( { onSuccess, onCancel } ) {
 				} );
 				const publicKey = preparePublicKeyCreationOptions( preRegisterResponse.options );
 
+				// Asks the browser whether the new key can log in alone, which the server needs to know.
+				publicKey.extensions = { ...publicKey.extensions, credProps: true };
+
 				setStep( 'waiting' );
 
 				const credential = await navigator.credentials.create( { publicKey } );
