@@ -1,7 +1,6 @@
 /**
  * The passkey login script is a standalone file outside the block, loaded here as the login page would load it.
  */
-const STORAGE_KEY = 'wporg-passkey-login';
 const LOGIN_FORM = `
 	<form id="loginform" action="${ window.location.origin }/wp-login.php" method="post">
 		<input name="log" autocomplete="username">
@@ -15,7 +14,6 @@ const bytes = ( text ) => new TextEncoder().encode( text ).buffer;
 const credential = {
 	id: 'cGFzc2tleQ',
 	type: 'public-key',
-	authenticatorAttachment: 'platform',
 	response: {
 		clientDataJSON: bytes( 'client data' ),
 		authenticatorData: bytes( 'authenticator data' ),
@@ -91,8 +89,6 @@ describe( 'passkey login script', () => {
 
 	afterEach( () => {
 		scripts.abort();
-		window.localStorage.clear();
-		document.cookie = 'wporg_passkey_logged_out=; max-age=0';
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		get.mockReset();
@@ -140,19 +136,15 @@ describe( 'passkey login script', () => {
 	} );
 
 	it( 'stays out of the way when only the password is missing', async () => {
-		window.localStorage.setItem( STORAGE_KEY, '1' );
 		await loadPage(
 			LOGIN_FORM.replace(
 				'</form>',
 				'<input type="hidden" name="wporg_verified_passkey"></form>'
 			)
 		);
-		document.getElementById( 'loginform' ).dispatchEvent( new Event( 'submit' ) );
 
 		expect( getButton() ).toBeNull();
 		expect( get ).not.toHaveBeenCalled();
-		// The next login can be automatic.
-		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBe( '1' );
 	} );
 
 	it( 'ends the offer in the username field before the button opens the dialog', async () => {
@@ -188,75 +180,6 @@ describe( 'passkey login script', () => {
 		expect( getNote() ).toBe( 'Try again.' );
 		expect( submit ).not.toHaveBeenCalled();
 		expect( get.mock.lastCall[ 0 ].mediation ).toBe( 'conditional' );
-	} );
-
-	it.each( [
-		[ true, '1' ],
-		[ false, '0' ],
-	] )( 'remembers a passkey on this device, with "Remember me" %p', async ( checked, stored ) => {
-		await loadPage();
-		document.querySelector( '[name="rememberme"]' ).checked = checked;
-		get.mockResolvedValue( credential );
-		getButton().click();
-		await settle();
-
-		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBe( stored );
-	} );
-
-	it( 'does not remember a passkey on another device', async () => {
-		window.localStorage.setItem( STORAGE_KEY, '1' );
-		get.mockResolvedValue( { ...credential, authenticatorAttachment: 'cross-platform' } );
-		await loadPage();
-
-		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBeNull();
-	} );
-
-	it( 'opens the dialog right away after the last login used a passkey', async () => {
-		window.localStorage.setItem( STORAGE_KEY, '1' );
-		get.mockResolvedValue( credential );
-		await loadPage();
-
-		expect( get.mock.calls[ 0 ][ 0 ].mediation ).toBeUndefined();
-		expect( document.querySelector( '[name="rememberme"]' ).checked ).toBe( true );
-		expect( submit ).toHaveBeenCalledTimes( 1 );
-	} );
-
-	it( 'does not open the dialog again after it was closed', async () => {
-		window.localStorage.setItem( STORAGE_KEY, '0' );
-		get.mockRejectedValueOnce( new DOMException( '', 'NotAllowedError' ) );
-		await loadPage();
-
-		expect( getNote() ).toBe( '' );
-		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBeNull();
-	} );
-
-	it.each( [
-		[ 'logging out', () => ( document.cookie = 'wporg_passkey_logged_out=1' ), LOGIN_FORM ],
-		[
-			'a failed login',
-			() => {},
-			`<div id="login_error">Wrong password.</div>${ LOGIN_FORM }`,
-		],
-		[
-			'opening the page in the background',
-			() => document.hasFocus.mockReturnValue( false ),
-			LOGIN_FORM,
-		],
-	] )( 'does not open the dialog after %s', async ( name, prepare, html ) => {
-		window.localStorage.setItem( STORAGE_KEY, '1' );
-		prepare();
-		await loadPage( html );
-
-		expect( get ).toHaveBeenCalledTimes( 1 );
-		expect( get.mock.calls[ 0 ][ 0 ].mediation ).toBe( 'conditional' );
-	} );
-
-	it( 'forgets the passkey when someone logs in with a password', async () => {
-		await loadPage();
-		window.localStorage.setItem( STORAGE_KEY, '1' );
-		document.getElementById( 'loginform' ).dispatchEvent( new Event( 'submit' ) );
-
-		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBeNull();
 	} );
 
 	it( 'gets a new challenge when the page was open for too long', async () => {
@@ -306,5 +229,6 @@ describe( 'passkey login script', () => {
 			rpId: 'example.org',
 			credentialId: 'Z29uZQ',
 		} );
+		expect( get.mock.lastCall[ 0 ].mediation ).toBe( 'conditional' );
 	} );
 } );

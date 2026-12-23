@@ -1,6 +1,5 @@
 /**
- * Lets people log in with a passkey: from the username field, with a button, or right away if that's how they last
- * logged in with this browser.
+ * Lets people log in with a passkey, from the username field or with a button.
  */
 ( () => {
 	const { l10n } = window.wporgPasskeyLogin;
@@ -10,11 +9,6 @@
 	if ( ! form || ! window.PublicKeyCredential || form.elements.wporg_verified_passkey ) {
 		return;
 	}
-
-	// Remembers that the last login used a passkey stored on this device, and whether "Remember me" was checked.
-	const STORAGE_KEY = 'wporg-passkey-login';
-	const lastLogin = window.localStorage.getItem( STORAGE_KEY );
-	const forgetLastLogin = () => window.localStorage.removeItem( STORAGE_KEY );
 
 	let options, expiresAt;
 	const setOptions = ( newOptions ) => {
@@ -78,16 +72,7 @@
 	};
 
 	// Posts the answer with the login form, so that it is processed like any other login.
-	const logIn = ( { id, type, authenticatorAttachment, response } ) => {
-		if ( 'platform' === authenticatorAttachment ) {
-			window.localStorage.setItem(
-				STORAGE_KEY,
-				form.elements.rememberme.checked ? '1' : '0'
-			);
-		} else {
-			forgetLastLogin();
-		}
-
+	const logIn = ( { id, type, response } ) => {
 		const input = document.createElement( 'input' );
 		input.type = 'hidden';
 		input.name = 'wporg_passkey';
@@ -123,7 +108,7 @@
 	};
 
 	// Opens the browser's passkey dialog.
-	const prompt = async ( failureNote = '' ) => {
+	const prompt = async () => {
 		if ( isPrompting ) {
 			return;
 		}
@@ -134,17 +119,13 @@
 		try {
 			logIn( await ask() );
 		} catch {
-			forgetLastLogin();
-			note.textContent = failureNote;
+			note.textContent = l10n.failed;
 			isPrompting = false;
 			offer();
 		}
 	};
 
-	button.addEventListener( 'click', () => prompt( l10n.failed ) );
-
-	// Only fires for password logins, `form.submit()` doesn't trigger it.
-	form.addEventListener( 'submit', forgetLastLogin );
+	button.addEventListener( 'click', prompt );
 
 	// Keeps the challenge fresh for as long as the page is in use, and when coming back to it.
 	const renew = () => {
@@ -171,32 +152,16 @@
 		}
 	}
 
-	if ( document.getElementById( 'login_error' ) ) {
-		forgetLastLogin();
+	// Have the browser remove a passkey that is no longer in the account, so that it isn't offered again.
+	const { unknownPasskey } = document.querySelector( '[data-unknown-passkey]' )?.dataset ?? {};
+	const forgotten =
+		unknownPasskey &&
+		window.PublicKeyCredential.signalUnknownCredential?.( {
+			rpId: options.rpId,
+			credentialId: unknownPasskey,
+		} );
 
-		// Have the browser remove a passkey that is no longer in the account, so that it isn't offered again.
-		const { unknownPasskey } =
-			document.querySelector( '[data-unknown-passkey]' )?.dataset ?? {};
-		const signal =
-			unknownPasskey &&
-			window.PublicKeyCredential.signalUnknownCredential?.( {
-				rpId: options.rpId,
-				credentialId: unknownPasskey,
-			} );
-
-		Promise.resolve( signal )
-			.catch( () => {} )
-			.then( offer );
-	} else if (
-		null !== lastLogin &&
-		'visible' === document.visibilityState &&
-		document.hasFocus() &&
-		// Set for 10 seconds after logging out.
-		! document.cookie.includes( 'wporg_passkey_logged_out=' )
-	) {
-		form.elements.rememberme.checked = '1' === lastLogin;
-		prompt();
-	} else {
-		offer();
-	}
+	Promise.resolve( forgotten )
+		.catch( () => {} )
+		.then( offer );
 } )();

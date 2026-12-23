@@ -48,13 +48,6 @@ const CHALLENGE_LIFETIME = HOUR_IN_SECONDS;
  */
 const VERIFIED_TRANSIENT = 'wporg_passkey_verified_';
 
-/**
- * Name of the cookie that keeps the passkey dialog from opening by itself right after logging out.
- *
- * @var string
- */
-const LOGGED_OUT_COOKIE = 'wporg_passkey_logged_out';
-
 // Challenges that were used on one site must not work on another.
 wp_cache_add_global_groups( 'wporg_passkey' );
 
@@ -445,26 +438,6 @@ function skip_two_factor_prompt( \WP_User $user ): void {
 		2
 	);
 }
-
-/**
- * Keep the passkey dialog from opening by itself for a moment, so that logging out doesn't offer to log right back in.
- *
- * @codeCoverageIgnore
- */
-function set_logged_out_cookie(): void {
-	setcookie(
-		LOGGED_OUT_COOKIE,
-		'1',
-		array(
-			'expires'  => time() + 10,
-			'path'     => '/',
-			'domain'   => (string) COOKIE_DOMAIN,
-			'secure'   => is_ssl(),
-			'samesite' => 'Lax',
-		)
-	);
-}
-add_action( 'wp_logout', __NAMESPACE__ . '\set_logged_out_cookie' );
 
 /**
  * Whether a passkey may log in without the password.
